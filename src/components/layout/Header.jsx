@@ -1,4 +1,4 @@
-import { LogoIcon, MenuIcon } from '@/components/Icons'
+import { LogoIcon, MenuIcon } from '@/components/layout/Icons'
 
 export function Header() {
   return (

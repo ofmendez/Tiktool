@@ -1,4 +1,4 @@
-import { VideoCard } from '@/components/VideoCard'
+import { VideoCard } from '@/components/video/VideoCard'
 
 export function VideoGrid({ videos }) {
   return (

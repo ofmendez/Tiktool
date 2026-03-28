@@ -1,8 +1,8 @@
 import { useVideoList } from '@/hooks/useVideoList'
-import { Header } from '@/components/Header'
-import { Hero } from '@/components/Hero'
-import { VideoGrid } from '@/components/VideoGrid'
-import { LoadingView, ErrorView, EmptyView } from '@/components/States'
+import { Header } from '@/components/layout/Header'
+import { Hero } from '@/components/layout/Hero'
+import { VideoGrid } from '@/components/video/VideoGrid'
+import { LoadingView, ErrorView, EmptyView } from '@/components/feedback/States'
 
 export default function App() {
   const { videos, loading, error } = useVideoList()

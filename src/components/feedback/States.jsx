@@ -1,4 +1,4 @@
-import { ErrorIcon, EmptyIcon } from '@/components/Icons'
+import { ErrorIcon, EmptyIcon } from '@/components/layout/Icons'
 
 export function LoadingView() {
   return (

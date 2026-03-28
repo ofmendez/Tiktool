@@ -27,11 +27,16 @@ export const dataService = {
         const files = await response.json()
 
         // Normalizamos los datos (Agregamos la URL absoluta para el reproductor)
-        return files.map((file) => ({
-          ...file,
-          url: this.getLocalVideoUrl(file.relativePath),
-          sourceType: 'local',
-        }))
+        return files.map((file) => {
+          // Asumimos que generarás un .jpg con el mismo nombre y en la misma ruta
+          const thumbPath = file.relativePath.replace(/\.[^/.]+$/, '.jpg')
+          return {
+            ...file,
+            url: this.getLocalVideoUrl(file.relativePath),
+            thumbnailUrl: this.getLocalVideoUrl(thumbPath),
+            sourceType: 'local',
+          }
+        })
       } else {
         const response = await fetch(ENV.VIDEO_API_URL)
         const remoteVideos = await response.json()
@@ -39,8 +44,9 @@ export const dataService = {
         // Normalizamos los datos de la red para que la interfaz consuma el mismo formato
         return remoteVideos.map((video) => ({
           ...video,
-          name: video.title || video.name, // Ajusta si la API lo llama 'title'
-          url: video.videoUrl || video.url, // Ajusta si la API lo llama 'videoUrl'
+          name: video.title || video.name || 'Video Sin Título', 
+          url: video.videoUrl || video.sources?.[0] || video.url, 
+          thumbnailUrl: video.thumb || video.thumbnailUrl || video.poster || null, 
           sourceType: 'network',
         }))
       }
