@@ -1,42 +1,43 @@
-import { useState, useEffect } from 'react';
-import { dataService } from '@/services/dataService';
+import { useState, useEffect } from 'react'
+import { dataService } from '@/services/dataService'
+import { ENV } from '@/config/env'
 
 /**
- * Hook personalizado para escanear y cargar la lista de todos los videos 
+ * Hook personalizado para escanear y cargar la lista de todos los videos
  * encontrados en la carpeta local o desde un servidor en la red.
- * 
+ *
  * @param {string} type - Tipo de origen: 'local' (usa API interna de Vite) o 'network'
  * @returns {Object} { videos, loading, error }
  */
-export function useVideoList(type = 'local') {
-  const [videos, setVideos] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+export function useVideoList(type = ENV.VIDEO_SOURCE) {
+  const [videos, setVideos] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
 
   useEffect(() => {
-    let isMounted = true;
+    let isMounted = true
 
     async function loadList() {
-      setLoading(true);
-      setError(null);
-      
+      setLoading(true)
+      setError(null)
+
       try {
         // dataService se encarga internamente de saber si es local o remoto
-        const list = await dataService.fetchVideoList(type);
-        if (isMounted) setVideos(list);
+        const list = await dataService.fetchVideoList(type)
+        if (isMounted) setVideos(list)
       } catch (err) {
-        if (isMounted) setError(err.message || 'Error cargando lista de videos');
+        if (isMounted) setError(err.message || 'Error cargando lista de videos')
       } finally {
-        if (isMounted) setLoading(false);
+        if (isMounted) setLoading(false)
       }
     }
 
-    loadList();
+    loadList()
 
     return () => {
-      isMounted = false; // Prevención contra fugas de memoria al desmontar
-    };
-  }, [type]);
+      isMounted = false // Prevención contra fugas de memoria al desmontar
+    }
+  }, [type])
 
-  return { videos, loading, error };
+  return { videos, loading, error }
 }
