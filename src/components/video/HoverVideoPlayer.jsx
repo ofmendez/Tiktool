@@ -11,7 +11,7 @@ export function HoverVideoPlayer({ src, isHovered, className }) {
     if (isHovered) {
       playTimeoutRef.current = setTimeout(() => {
         videoElement.play().catch(() => {})
-      }, 200)
+      }, 120)
     } else {
       if (playTimeoutRef.current) clearTimeout(playTimeoutRef.current)
       videoElement.pause()

@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath, URL } from 'node:url'
+import crypto from 'node:crypto'
+import process from 'node:process'
 
 // === CONFIGURACIÓN DE TU CARPETA DE VIDEOS ===
 // Cambia esto por la ruta absoluta de tu máquina donde tienes los videos.
@@ -37,9 +39,12 @@ function localDirectoryScannerPlugin() {
               // Convertimos la ruta absoluta en una ruta relativa a LOCAL_VIDEOS_PATH
               // para que el frontend pueda construir su url con `dataService.getLocalVideoUrl()`
               const relativePath = path.relative(LOCAL_VIDEOS_PATH, absolutePath).replace(/\\/g, '/');
+              const thumbnailHash = crypto.createHash('md5').update(relativePath).digest('hex');
+              
               videoList.push({ 
                 name: file, 
-                relativePath: relativePath 
+                relativePath: relativePath,
+                thumbnailHash: thumbnailHash
               });
             }
           }

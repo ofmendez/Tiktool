@@ -1,8 +1,8 @@
+import { Routes, Route } from 'react-router'
 import { useVideoList } from '@/hooks/useVideoList'
 import { Header } from '@/components/layout/Header'
-import { Hero } from '@/components/layout/Hero'
-import { VideoGrid } from '@/components/video/VideoGrid'
-import { LoadingView, ErrorView, EmptyView } from '@/components/feedback/States'
+import { LoadingView, ErrorView } from '@/components/feedback/States'
+import { Library } from '@/pages/Library'
 
 export default function App() {
   const { videos, loading, error } = useVideoList()
@@ -12,12 +12,14 @@ export default function App() {
       <Header />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        <Hero />
-
         {loading && <LoadingView />}
         {error && <ErrorView message={error} />}
-        {!loading && !error && videos.length === 0 && <EmptyView />}
-        {!loading && !error && videos.length > 0 && <VideoGrid videos={videos} />}
+        {!loading && !error && (
+          <Routes>
+            <Route path="/" element={<Library videos={videos} />} />
+            <Route path="/folder/*" element={<Library videos={videos} />} />
+          </Routes>
+        )}
       </main>
     </div>
   )

@@ -28,8 +28,8 @@ export const dataService = {
 
         // Normalizamos los datos (Agregamos la URL absoluta para el reproductor)
         return files.map((file) => {
-          // Asumimos que generarás un .jpg con el mismo nombre y en la misma ruta
-          const thumbPath = file.relativePath.replace(/\.[^/.]+$/, '.jpg')
+          // Usamos el hash calculado en el backend (vite.config.js) para buscar el WebP único
+          const thumbPath = `.thumbnails/${file.thumbnailHash}.webp`
           return {
             ...file,
             url: this.getLocalVideoUrl(file.relativePath),
