@@ -6,7 +6,6 @@ export function ThumbnailPreview({ video, isHovered }) {
 
   return (
     <div className="relative aspect-video bg-black/60 overflow-hidden flex items-center justify-center">
-      
       {/* Background Esqueleto estático: Siempre debajo de la imagen por orden visual del DOM */}
       <div className="absolute inset-0 w-full h-full bg-[#111] animate-pulse"></div>
 

@@ -6,4 +6,4 @@
 export const ENV = {
   VIDEO_SOURCE: import.meta.env.VITE_VIDEO_SOURCE || 'local',
   VIDEO_API_URL: import.meta.env.VITE_VIDEO_API_URL || '/api/videos',
-};
+}

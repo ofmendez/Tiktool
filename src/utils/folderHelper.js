@@ -6,10 +6,16 @@ export function getFolderContent(videos, currentPath = '') {
   const prefix = currentPath ? (currentPath.endsWith('/') ? currentPath : `${currentPath}/`) : ''
 
   for (const video of videos) {
+    if (!video.relativePath) {
+      // Videos de red no tienen jerarquía de carpetas; se tratan como archivos raíz directamente
+      files.push(video)
+      continue
+    }
+
     if (video.relativePath.startsWith(prefix)) {
       const remainingPath = video.relativePath.slice(prefix.length)
       const parts = remainingPath.split('/')
-      
+
       if (parts.length === 1) {
         // Es un archivo directamente en este nivel
         files.push(video)
@@ -21,8 +27,8 @@ export function getFolderContent(videos, currentPath = '') {
   }
 
   // Ordenar carpetas alfabéticamente
-  return { 
-    folders: Array.from(folders).sort((a, b) => a.localeCompare(b)), 
-    files 
+  return {
+    folders: Array.from(folders).sort((a, b) => a.localeCompare(b)),
+    files,
   }
 }

@@ -78,9 +78,18 @@ export default defineConfig({
   server: {
     fs: {
       allow: [
-        searchForWorkspaceRoot(process.cwd()), // Permite servir los archivos propios del proyecto (index.html, src...)
-        LOCAL_VIDEOS_PATH, // Permite adicionalmente la carpeta externa
+        searchForWorkspaceRoot(process.cwd()),
+        LOCAL_VIDEOS_PATH,
       ]
+    }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router'],
+        }
+      }
     }
   }
 })
