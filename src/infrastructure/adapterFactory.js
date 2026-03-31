@@ -1,6 +1,6 @@
 /**
  * AdapterFactory
- * 
+ *
  * Centraliza la provisión del adaptador correcto según el entorno.
  */
 import { ENV } from '@/config/env'

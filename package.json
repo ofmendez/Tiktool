@@ -1,12 +1,21 @@
 {
-  "name": "vite8-test",
+  "name": "@ofmendez/tiktool",
+  "version": "0.0.1",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "ci": "bun run lint && bun run format:check && bun run build",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint .",
+    "format:check": "oxfmt --check .",
+    "format:fix": "oxfmt .",
+    "preview": "vite preview",
+    "scripts:find-duplicates": "node scripts/find-duplicates.mjs",
+    "scripts:generate-thumbnails": "node scripts/generate-thumbnails.mjs",
+    "check": "bun run lint & bun run format:check && wait",
+    "prepare": "husky"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
@@ -20,6 +29,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
     "globals": "^17.4.0",
+    "husky": "^9.1.7",
     "oxfmt": "^0.42.0",
     "oxlint": "^1.57.0",
     "vite": "^8.0.1"

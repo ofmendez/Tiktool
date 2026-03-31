@@ -12,11 +12,7 @@ export function Library({ videos }) {
 
   return (
     <div className="flex flex-col gap-6">
-      {isRoot ? (
-        <Hero />
-      ) : (
-        <Breadcrumb currentPath={currentPath} />
-      )}
+      {isRoot ? <Hero /> : <Breadcrumb currentPath={currentPath} />}
 
       {isEmpty ? (
         <EmptyView />
