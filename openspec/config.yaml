@@ -1,0 +1,15 @@
+schema: spec-driven
+
+context: |
+  Tech stack: JavaScript, React, Node.js, Vite 8
+  API style: RESTful, documented in docs/api.md
+  UI components: Styled with Tailwind CSS, documented in docs/ui.md
+  Domain: Video library management system
+
+rules:
+  proposal:
+    - Include rollback plan
+    - Identify affected teams
+  specs:
+    - Use Given/When/Then format
+    - Reference existing patterns before inventing new ones

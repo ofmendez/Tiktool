@@ -4,12 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
+    "server": "node --env-file-if-exists=.env server/index.js",
+    "start": "bun --env-file-if-exists=.env scripts/start.mjs",
     "build": "vite build",
-    "ci": "bun run lint && bun run format:check && bun run build",
-    "typecheck": "tsc --noEmit",
+    "ci": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run build",
+    "test": "node --test server/*.test.js",
+    "typecheck": "tsc --noEmit -p jsconfig.json",
     "lint": "oxlint .",
-    "format:check": "oxfmt --check .",
+    "format:check": "oxfmt --check . '!**/*.md'",
     "format:fix": "oxfmt .",
     "preview": "vite preview",
     "scripts:find-duplicates": "node scripts/find-duplicates.mjs",
@@ -19,6 +22,7 @@
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.2.2",
+    "hls.js": "^1.7.4",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router": "^7.13.2",
@@ -32,6 +36,10 @@
     "husky": "^9.1.7",
     "oxfmt": "^0.42.0",
     "oxlint": "^1.57.0",
+    "typescript": "^5.9.3",
     "vite": "^8.0.1"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

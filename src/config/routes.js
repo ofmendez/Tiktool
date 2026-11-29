@@ -4,6 +4,14 @@
 export const ROUTES = {
   home: '/',
   library: '/library',
+  video: '/video/:videoId',
+  login: '/login',
+  shares: '/shares',
+  watch: '/watch',
+}
+
+export function videoPath(videoId) {
+  return `/video/${videoId}`
 }
 
 /** Helper para construir una URL de exploración de librería a partir de su path relativo */

@@ -9,6 +9,7 @@ export function createVideo({
   name,
   url,
   thumbnailUrl,
+  thumbnailFallbackUrl,
   sourceType,
   relativePath = null,
   metadata = {},
@@ -22,6 +23,7 @@ export function createVideo({
     name,
     url,
     thumbnailUrl,
+    thumbnailFallbackUrl,
     sourceType, // 'local' | 'network'
     relativePath,
     metadata: {

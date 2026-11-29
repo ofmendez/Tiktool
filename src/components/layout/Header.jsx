@@ -1,7 +1,18 @@
 import { LogoIcon, MenuIcon } from '@/components/layout/Icons'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { logout } from '@/auth/auth'
+import { ROUTES } from '@/config/routes'
+
+const LOGOUT_LABEL = 'Logout'
 
 export function Header() {
+  const navigate = useNavigate()
+
+  async function handleLogout() {
+    await logout()
+    navigate(ROUTES.login, { replace: true })
+  }
+
   return (
     <header className="sticky top-0 z-50 w-full bg-[#09090b]/80 backdrop-blur-xl border-b border-white/10">
       <div className="max-w-7xl mx-auto px-6 h-16 sm:h-20 flex items-center justify-between">
@@ -16,16 +27,23 @@ export function Header() {
         </Link>
 
         {/* Desktop Menu Skeletons */}
-        <nav className="hidden sm:flex items-center gap-6">
-          <div className="group cursor-pointer">
-            <div className="h-1.5 w-16 bg-white/10 rounded-full group-hover:bg-white/30 transition-colors"></div>
-          </div>
-          <div className="group cursor-pointer">
-            <div className="h-1.5 w-12 bg-white/10 rounded-full group-hover:bg-white/30 transition-colors"></div>
-          </div>
-          <div className="group cursor-pointer flex items-center gap-2">
+        <nav className="flex items-center gap-3 sm:gap-6">
+          <Link
+            to={ROUTES.shares}
+            className="rounded-lg px-2 py-2 text-sm text-gray-300 transition hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
+          >
+            Shares
+          </Link>
+          <div className="group hidden cursor-pointer items-center gap-2 sm:flex">
             <div className="w-7 h-7 rounded-full bg-gradient-to-r from-pink-500 to-orange-400"></div>
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="rounded-lg border border-white/10 px-3 py-2 text-sm text-gray-300 transition hover:border-white/20 hover:text-white"
+          >
+            {LOGOUT_LABEL}
+          </button>
         </nav>
 
         {/* Mobile Menu Button */}

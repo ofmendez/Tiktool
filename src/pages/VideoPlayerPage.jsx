@@ -1,0 +1,59 @@
+import { useParams, useNavigate } from 'react-router'
+import { useVideoList } from '@/hooks/useVideoList'
+import { VideoPlayer, PlaybackProvider } from '@/components/player'
+
+export function VideoPlayerPage() {
+  const { videoId } = useParams()
+  const navigate = useNavigate()
+  const { videos } = useVideoList()
+
+  const video = videos.find((v) => v.id === videoId || v.videoId === videoId)
+
+  if (!video) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] text-gray-400">
+        <p className="mb-4">Video not found</p>
+        <button
+          onClick={() => navigate('/')}
+          className="px-4 py-2 bg-indigo-600 rounded-lg hover:bg-indigo-700"
+        >
+          Back to Library
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <PlaybackProvider>
+      <div className="flex flex-col h-[calc(100vh-7rem)] sm:h-[calc(100vh-8rem)]">
+        <button
+          onClick={() => navigate(-1)}
+          className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors mb-4 shrink-0"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M15 19l-7-7 7-7"
+            />
+          </svg>
+          Back
+        </button>
+
+        <VideoPlayer
+          videoId={video.id || video.videoId}
+          src={video.url || video.src}
+          poster={video.thumbnailUrl || video.thumbnail || video.poster}
+          forceCustomControls
+          className="w-full flex-1 min-h-0"
+        />
+
+        <div className="flex flex-col gap-2 mt-4 shrink-0">
+          <h1 className="text-2xl font-bold text-white">{video.title || video.name}</h1>
+          {video.description && <p className="text-gray-400">{video.description}</p>}
+        </div>
+      </div>
+    </PlaybackProvider>
+  )
+}

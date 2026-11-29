@@ -1,3 +1,7 @@
+export function buildVideoRelativePath(folderPath, name) {
+  return folderPath ? `${folderPath}/${name}` : name
+}
+
 export function getFolderContent(videos, currentPath = '') {
   const folders = new Set()
   const files = []

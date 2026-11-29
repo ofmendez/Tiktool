@@ -3,7 +3,23 @@ import path from 'path'
 import crypto from 'crypto'
 import process from 'process'
 
-const LOCAL_VIDEOS_PATH = '/home/ofmendez/Videos'
+function loadEnv(filePath) {
+  const content = fs.readFileSync(filePath, 'utf-8')
+  for (const line of content.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const eqIndex = trimmed.indexOf('=')
+    if (eqIndex === -1) continue
+    const key = trimmed.slice(0, eqIndex).trim()
+    const value = trimmed.slice(eqIndex + 1).trim()
+    process.env[key] = value
+  }
+}
+
+loadEnv(new URL('../.env', import.meta.url))
+
+const LOCAL_VIDEOS_PATH = process.env.VITE_LOCAL_VIDEOS_PATH
+// const LOCAL_VIDEOS_PATH = '/home/ofmendez/Videos'
 
 // 1. Escanear todos los archivos y obtener su metadata crítica
 function scanDir(currentPath, videoList = []) {

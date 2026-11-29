@@ -1,8 +1,37 @@
 import { HoverVideoPlayer } from '@/components/video/HoverVideoPlayer'
 import { PlayIcon } from '@/components/layout/Icons'
+import { useState } from 'react'
+
+function ThumbnailImage({ src, fallbackSrc, alt }) {
+  const [currentSrc, setCurrentSrc] = useState(src)
+  const [failed, setFailed] = useState(false)
+
+  if (failed) return null
+
+  const handleError = () => {
+    if (fallbackSrc && currentSrc !== fallbackSrc) {
+      setCurrentSrc(fallbackSrc)
+      return
+    }
+
+    setFailed(true)
+  }
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onError={handleError}
+      className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity duration-300 z-10"
+    />
+  )
+}
 
 export function ThumbnailPreview({ video, isHovered }) {
   const hasThumbnail = !!video.thumbnailUrl
+  const canPreviewOnHover = !video.url?.includes('.m3u8')
 
   return (
     <div className="relative aspect-video bg-black/60 overflow-hidden flex items-center justify-center">
@@ -10,16 +39,15 @@ export function ThumbnailPreview({ video, isHovered }) {
       <div className="absolute inset-0 w-full h-full bg-[#111] animate-pulse"></div>
 
       {hasThumbnail && (
-        <img
+        <ThumbnailImage
+          key={`${video.id}-${video.thumbnailUrl}-${video.thumbnailFallbackUrl || ''}`}
           src={video.thumbnailUrl}
+          fallbackSrc={video.thumbnailFallbackUrl}
           alt={video.name}
-          loading="lazy"
-          decoding="async"
-          className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity duration-300 z-10"
         />
       )}
 
-      {(!hasThumbnail || isHovered) && (
+      {(!hasThumbnail || isHovered) && canPreviewOnHover && (
         <HoverVideoPlayer
           src={video.url}
           isHovered={isHovered}
