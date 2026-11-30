@@ -7,14 +7,15 @@ import { createOwnerSessions } from './auth.js'
 import { readJson, sendJson, setSecurityHeaders } from './http.js'
 import { createPlaybackSessions } from './playback-sessions.js'
 
-function isAllowedMutationOrigin(request, config) {
+function isAllowedMutationOrigin(request, config, { allowShareOrigin = false } = {}) {
   const origin = request.headers.origin
   if (!origin || origin === 'null') return false
 
+  if (origin === config.publicOrigin) return true
+  if (allowShareOrigin && origin === config.publicShareOrigin) return true
+
   try {
     const parsed = new URL(origin)
-    if (parsed.origin === config.publicOrigin) return true
-
     const localHosts = new Set(['localhost', '127.0.0.1', '[::1]'])
     return (
       process.env.NODE_ENV !== 'production' &&
@@ -223,7 +224,7 @@ export function createApplication({ config, repository, videoLibrary, hlsCache }
           return
         }
         if (request.method === 'POST' && requestUrl.pathname === '/api/public/playback/start') {
-          if (!isAllowedMutationOrigin(request, config)) {
+          if (!isAllowedMutationOrigin(request, config, { allowShareOrigin: true })) {
             sendJson(response, 403, { error: 'Request origin is not allowed.' })
             return
           }
@@ -346,7 +347,7 @@ export function createApplication({ config, repository, videoLibrary, hlsCache }
             createdAt: share.createdAt,
             revokedAt: null,
           },
-          url: `${config.publicOrigin}/s/${rawToken}`,
+          url: `${config.publicShareOrigin}/s/${rawToken}`,
         })
         return
       }

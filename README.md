@@ -1,9 +1,8 @@
 # TikTool
 
 TikTool serves a local video library through a protected Node service. In
-production, Bun serves the built SPA and proxies API/share requests to Node;
-Cloudflare Tunnel (or another HTTPS tunnel) only needs to expose the Bun web
-port.
+production, one Bun listener serves the owner library and another serves only
+the public player; both proxy their permitted API requests to Node.
 
 ## Requirements
 
@@ -20,16 +19,18 @@ Copy `.env.example` to `.env` and set the server-only values:
 LOCAL_VIDEO_ROOT=/absolute/path/to/videos
 APP_OWNER_PASSWORD=use-a-long-random-password
 PUBLIC_APP_URL=https://videos.example.com
+PUBLIC_SHARE_URL=https://watch.example.net
 APP_DATA_DIR=./.local-data
 HLS_CACHE_DIR=./.local-cache/hls
 FFMPEG_PATH=ffmpeg
 ```
 
-`LOCAL_VIDEO_ROOT`, `APP_OWNER_PASSWORD`, `PUBLIC_APP_URL`, `APP_DATA_DIR`,
-`HLS_CACHE_DIR`, and `FFMPEG_PATH` are required. The service fails closed when
-they are missing or invalid. `PUBLIC_APP_URL` must be the canonical HTTPS
-origin, with no path. Data and cache directories must be separate from the
-video root and from `public/` and `dist/`.
+`LOCAL_VIDEO_ROOT`, `APP_OWNER_PASSWORD`, `PUBLIC_APP_URL`, `PUBLIC_SHARE_URL`,
+`APP_DATA_DIR`, `HLS_CACHE_DIR`, and `FFMPEG_PATH` are required. The service
+fails closed when they are missing or invalid. Both public URLs must be
+canonical HTTPS origins, with no path, query, or fragment, and their
+registrable domains must differ. Data and cache directories must be separate
+from the video root and from `public/` and `dist/`.
 
 `APP_OWNER_PASSWORD` is read only by Node. Do not rename it to a `VITE_*`
 variable: Vite variables are intended for client code and can be included in
@@ -56,24 +57,27 @@ machine; do not expose it as the public sharing service.
 
 ## Production deployment
 
-Build the SPA, then start both the Node API/media service and the Bun web
-server:
+Build both web entry points, then start the Node API/media service and both
+Bun web listeners:
 
 ```bash
 bun run build
 bun run start
 ```
 
-Set the production listener values in `.env` (these are already shown in
-`.env.example`):
+Set both public origins and the production listener values in `.env` (these
+are shown in `.env.example`):
 
 ```dotenv
 PUBLIC_APP_URL=https://videos.example.com
+PUBLIC_SHARE_URL=https://watch.example.net
 API_HOST=127.0.0.1
 API_PORT=3001
 API_TARGET=http://127.0.0.1:3001
 WEB_HOST=127.0.0.1
 WEB_PORT=8080
+SHARE_WEB_HOST=127.0.0.1
+SHARE_WEB_PORT=8081
 ```
 
 `bun run start` starts:
@@ -81,33 +85,51 @@ WEB_PORT=8080
 - The Node API/media service on `127.0.0.1:3001`.
 - The Bun web server on `127.0.0.1:8080`, serving `dist/` with an SPA fallback
   and proxying only `/api` and `/s` to Node.
+- The share-only Bun web server on `127.0.0.1:8081`, serving the dedicated
+  `/watch` player and its built assets. It proxies only share redemption and
+  public playback endpoints; owner pages, owner APIs, private playback, and
+  unknown paths return not found without an owner-app fallback.
 
-In the Cloudflare Zero Trust dashboard, configure the tunnel's public hostname
-with the same domain as `PUBLIC_APP_URL` and set its **Service** to
-`http://127.0.0.1:8080` (or `http://localhost:8080` when appropriate). Cloudflare
-terminates public HTTPS; the local tunnel connection can use HTTP. Do not point
-the tunnel at Vite on port `5173` or at the private API on port `3001`.
+In the Cloudflare Zero Trust dashboard, configure two public hostnames on the
+same tunnel, each with its own production web listener:
+
+| Public hostname | Must match | Tunnel **Service** |
+| --- | --- | --- |
+| `videos.example.com` | `PUBLIC_APP_URL` | `http://127.0.0.1:8080` |
+| `watch.example.net` | `PUBLIC_SHARE_URL` | `http://127.0.0.1:8081` |
+
+The sharing hostname must use a separately registrable domain from the
+library hostname; a different subdomain of the library domain is not enough.
+Use a domain you control in Cloudflare and configure a valid HTTPS public
+hostname for it. Cloudflare terminates public HTTPS; the local tunnel
+connection can use HTTP. Neither hostname may target Vite on port `5173` or
+the private Node API on port `3001`. Keep the API private, and do not route
+either public hostname directly to it.
 
 For each deployment, run `bun run build` after updating the app, then restart
-`bun run start`. The web server fails to start if `dist/index.html` is missing.
-Keep `.local-data`, the video root, and the private HLS cache persistent as
-described above. By default, only the tunnel on the same machine can reach the
-web listener; if your tunnel runs elsewhere, set `WEB_HOST` to a reachable
-interface and firewall that port so it is accessible only to the tunnel.
+`bun run start`. The build emits separate library and public-player HTML entry
+points plus a manifest used to restrict share-host assets. The listeners fail
+to start if their required build output is missing. Keep `.local-data`, the
+video root, and the private HLS cache persistent as described above. By
+default, only a tunnel on the same machine can reach the web listeners; if
+your tunnel runs elsewhere, set `WEB_HOST` and `SHARE_WEB_HOST` to reachable
+interfaces and firewall both ports so they are accessible only to the tunnel.
 
 The Node service does not log request URLs, and the Bun web server does not
 write access logs. Share URLs contain bearer secrets, so avoid enabling
 Cloudflare or other proxy logs that retain the full `/s/<token>` path; redact
-that path if request logging is required. Never publish Vite's development
-server or expose `/@fs` as a media route.
+the token-bearing path before retaining logs if request logging is required.
+Never publish Vite's development server or expose `/@fs` as a media route.
 
 ## Sharing behavior and limitations
 
 - Each share link is an opaque bearer secret. Anyone who has it can watch until
   the owner revokes it. The raw link is returned only when created; save or copy
   it then.
-- Public links use `PUBLIC_APP_URL`; they do not contain filenames or local
-  paths. Public pages show only generic “Shared video” text.
+- New public links use `PUBLIC_SHARE_URL`; links issued before this setting was
+  added remain redeemable on the library hostname, `PUBLIC_APP_URL`. Neither
+  kind of link contains filenames or local paths. Public pages show only
+  generic “Shared video” text.
 - Link-open events may include automated link-preview crawlers. Playback-start
   events are recorded separately. Events contain timestamps and share IDs, not
   visitor IP addresses or user-agent strings, and do not identify a person.

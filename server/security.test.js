@@ -13,8 +13,10 @@ import { loadConfig } from './config.js'
 import { HlsCache } from './hls-cache.js'
 import { ShareRepository } from './repository.js'
 import { VideoLibrary } from './videos.js'
+import { createShareWebHandler, createWebHandler } from './web-handler.js'
 
 const PUBLIC_ORIGIN = 'https://videos.example.test'
+const PUBLIC_SHARE_ORIGIN = 'https://watch.example.net'
 const OWNER_PASSWORD = 'a-strong-test-password'
 
 function createFixture() {
@@ -62,6 +64,7 @@ fs.writeFileSync(playlist, '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:1.0,\\nseg-0000
       LOCAL_VIDEO_ROOT: videoRoot,
       APP_OWNER_PASSWORD: OWNER_PASSWORD,
       PUBLIC_APP_URL: PUBLIC_ORIGIN,
+      PUBLIC_SHARE_URL: PUBLIC_SHARE_ORIGIN,
       APP_DATA_DIR: dataDirectory,
       HLS_CACHE_DIR: cacheDirectory,
       FFMPEG_PATH: fakeFfmpegPath,
@@ -155,6 +158,18 @@ test('server configuration fails closed and keeps private paths outside served r
       /HTTPS origin/,
     )
     assert.throws(
+      () => loadConfig({ ...fixture.env, PUBLIC_SHARE_URL: 'http://watch.example.net' }),
+      /HTTPS origin/,
+    )
+    assert.throws(
+      () => loadConfig({ ...fixture.env, PUBLIC_SHARE_URL: 'https://watch.example.test' }),
+      /distinct registrable domains/,
+    )
+    assert.throws(
+      () => loadConfig({ ...fixture.env, PUBLIC_SHARE_URL: 'https://watch.example.net/path' }),
+      /HTTPS origin/,
+    )
+    assert.throws(
       () =>
         loadConfig({
           ...fixture.env,
@@ -163,6 +178,7 @@ test('server configuration fails closed and keeps private paths outside served r
       /outside LOCAL_VIDEO_ROOT/,
     )
     assert.equal(loadConfig(fixture.env).publicOrigin, PUBLIC_ORIGIN)
+    assert.equal(loadConfig(fixture.env).publicShareOrigin, PUBLIC_SHARE_ORIGIN)
   } finally {
     removeFixture(fixture)
   }
@@ -320,6 +336,17 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
     })
     assert.equal(rejectedCsrf.status, 403)
 
+    const rejectedShareOriginOwnerMutation = await fetch(`${baseUrl}/api/shares`, {
+      method: 'POST',
+      headers: {
+        Cookie: ownerCookie,
+        Origin: PUBLIC_SHARE_ORIGIN,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ videoId: video.id }),
+    })
+    assert.equal(rejectedShareOriginOwnerMutation.status, 403)
+
     const createResponse = await fetch(`${baseUrl}/api/shares`, {
       method: 'POST',
       headers: {
@@ -332,7 +359,7 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
     assert.equal(createResponse.status, 201)
     const created = await createResponse.json()
     const publicUrl = new URL(created.url)
-    assert.equal(publicUrl.origin, PUBLIC_ORIGIN)
+    assert.equal(publicUrl.origin, PUBLIC_SHARE_ORIGIN)
     assert.equal(publicUrl.pathname.startsWith('/s/'), true)
     const rawToken = publicUrl.pathname.slice('/s/'.length)
     assert.equal(Buffer.from(rawToken, 'base64url').length, 32)
@@ -414,9 +441,19 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
       body: '{}',
     })
     assert.equal(startResponse.status, 200)
+    const shareOriginStartResponse = await fetch(`${baseUrl}/api/public/playback/start`, {
+      method: 'POST',
+      headers: {
+        Cookie: playbackCookie,
+        Origin: PUBLIC_SHARE_ORIGIN,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    })
+    assert.equal(shareOriginStartResponse.status, 200)
     assert.deepEqual(
       repository.listEvents(persistedShare.id).map((event) => event.eventType),
-      ['playback_started', 'link_opened'],
+      ['playback_started', 'playback_started', 'link_opened'],
     )
 
     const revokeResponse = await fetch(`${baseUrl}/api/shares/${persistedShare.id}`, {
@@ -452,5 +489,155 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
       storedFiles.some((contents) => contents.includes(rawToken)),
       false,
     )
+  })
+})
+
+test('library and share listeners preserve new and legacy share playback flows', async () => {
+  await withApplication(async (runtime) => {
+    const { baseUrl, root, repository, videoLibrary } = runtime
+    const libraryWeb = createWebHandler({ distDirectory: root, apiTarget: baseUrl })
+    const shareWeb = createShareWebHandler({ distDirectory: root, apiTarget: baseUrl })
+    const requestThrough = (handler, origin, pathname, init) =>
+      handler(new Request(`${origin}${pathname}`, init))
+
+    const login = await requestThrough(libraryWeb, PUBLIC_ORIGIN, '/api/auth/login', {
+      method: 'POST',
+      headers: { Origin: PUBLIC_ORIGIN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: OWNER_PASSWORD }),
+    })
+    assert.equal(login.status, 200)
+    const ownerCookie = cookieFrom(login)
+
+    const video = videoLibrary.list()[0]
+    const createShare = async () =>
+      requestThrough(libraryWeb, PUBLIC_ORIGIN, '/api/shares', {
+        method: 'POST',
+        headers: {
+          Cookie: ownerCookie,
+          Origin: PUBLIC_ORIGIN,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ videoId: video.id }),
+      })
+    const createdResponse = await createShare()
+    assert.equal(createdResponse.status, 201)
+    const created = await createdResponse.json()
+    const shareUrl = new URL(created.url)
+    assert.equal(shareUrl.origin, PUBLIC_SHARE_ORIGIN)
+    const token = shareUrl.pathname.slice('/s/'.length)
+
+    const blockedOwnerMutation = await requestThrough(
+      shareWeb,
+      PUBLIC_SHARE_ORIGIN,
+      '/api/shares',
+      {
+        method: 'POST',
+        headers: {
+          Cookie: ownerCookie,
+          Origin: PUBLIC_SHARE_ORIGIN,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ videoId: video.id }),
+      },
+    )
+    assert.equal(blockedOwnerMutation.status, 404)
+    const blockedLogin = await requestThrough(shareWeb, PUBLIC_SHARE_ORIGIN, '/api/auth/login', {
+      method: 'POST',
+      headers: {
+        Origin: PUBLIC_SHARE_ORIGIN,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ password: OWNER_PASSWORD }),
+    })
+    assert.equal(blockedLogin.status, 404)
+    assert.equal(repository.listShares().length, 1)
+
+    const shareRedemption = await requestThrough(shareWeb, PUBLIC_SHARE_ORIGIN, `/s/${token}`)
+    assert.equal(shareRedemption.status, 303)
+    assert.equal(shareRedemption.headers.get('location'), '/watch')
+    const sharePlaybackCookie = cookieFrom(shareRedemption)
+    const shareSession = await requestThrough(
+      shareWeb,
+      PUBLIC_SHARE_ORIGIN,
+      '/api/public/playback/session',
+      { headers: { Cookie: sharePlaybackCookie } },
+    )
+    assert.equal(shareSession.status, 200)
+    const shareManifest = await requestThrough(
+      shareWeb,
+      PUBLIC_SHARE_ORIGIN,
+      '/api/public/playback/manifest.m3u8',
+      { headers: { Cookie: sharePlaybackCookie } },
+    )
+    assert.equal(shareManifest.status, 200)
+    const manifest = await shareManifest.text()
+    const segmentPath = manifest
+      .split('\n')
+      .find((line) => line.startsWith('/api/public/playback/segments/'))
+    assert.ok(segmentPath)
+    const shareSegment = await requestThrough(shareWeb, PUBLIC_SHARE_ORIGIN, segmentPath, {
+      headers: { Cookie: sharePlaybackCookie },
+    })
+    assert.equal(shareSegment.status, 200)
+    assert.equal(await shareSegment.text(), 'test transport stream')
+    const sharePlaybackStart = await requestThrough(
+      shareWeb,
+      PUBLIC_SHARE_ORIGIN,
+      '/api/public/playback/start',
+      {
+        method: 'POST',
+        headers: {
+          Cookie: sharePlaybackCookie,
+          Origin: PUBLIC_SHARE_ORIGIN,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      },
+    )
+    assert.equal(sharePlaybackStart.status, 200)
+
+    const legacyRedemption = await requestThrough(libraryWeb, PUBLIC_ORIGIN, shareUrl.pathname)
+    assert.equal(legacyRedemption.status, 303)
+    assert.equal(legacyRedemption.headers.get('location'), '/watch')
+    const legacyPlaybackCookie = cookieFrom(legacyRedemption)
+    const legacySession = await requestThrough(
+      libraryWeb,
+      PUBLIC_ORIGIN,
+      '/api/public/playback/session',
+      { headers: { Cookie: legacyPlaybackCookie } },
+    )
+    assert.equal(legacySession.status, 200)
+    const legacyPlaybackStart = await requestThrough(
+      libraryWeb,
+      PUBLIC_ORIGIN,
+      '/api/public/playback/start',
+      {
+        method: 'POST',
+        headers: {
+          Cookie: legacyPlaybackCookie,
+          Origin: PUBLIC_ORIGIN,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+      },
+    )
+    assert.equal(legacyPlaybackStart.status, 200)
+
+    const ownerMutation = await requestThrough(libraryWeb, PUBLIC_ORIGIN, '/api/shares', {
+      method: 'POST',
+      headers: {
+        Cookie: ownerCookie,
+        Origin: PUBLIC_ORIGIN,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ videoId: video.id }),
+    })
+    assert.equal(ownerMutation.status, 201)
+    const share = repository.findByTokenDigest(
+      crypto.createHash('sha256').update(token).digest('hex'),
+    )
+    const eventTypes = repository.listEvents(share.id).map((event) => event.eventType)
+    assert.equal(eventTypes.filter((eventType) => eventType === 'playback_started').length, 2)
+    assert.equal(eventTypes.filter((eventType) => eventType === 'link_opened').length, 2)
   })
 })

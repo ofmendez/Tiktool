@@ -7,6 +7,8 @@ import process from 'node:process'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.API_TARGET || 'http://127.0.0.1:3001'
+  const mainHtml = fileURLToPath(new URL('./index.html', import.meta.url))
+  const shareHtml = fileURLToPath(new URL('./share.html', import.meta.url))
 
   return {
     plugins: [tailwindcss(), react()],
@@ -30,7 +32,12 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: 'esnext',
+      manifest: true,
       rolldownOptions: {
+        input: {
+          main: mainHtml,
+          share: shareHtml,
+        },
         output: {
           codeSplitting: {
             groups: [

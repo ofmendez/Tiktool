@@ -73,10 +73,7 @@ export function PublicWatchPage() {
     <main className="flex min-h-screen flex-col bg-[#09090b] px-4 py-8 font-sans text-gray-100 sm:px-6 sm:py-12">
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
         <header className="mb-6 flex items-center justify-between border-b border-white/10 pb-5">
-          <p className="text-sm font-semibold tracking-wide text-gray-200">
-            Local<span className="text-indigo-400">Stream</span>
-          </p>
-          <span className="text-xs text-gray-500">Shared video</span>
+          <p className="text-sm font-semibold tracking-wide text-gray-200"></p>
         </header>
 
         {status === 'checking' && (
@@ -97,12 +94,7 @@ export function PublicWatchPage() {
 
         {status === 'ready' && (
           <section className="flex flex-1 flex-col">
-            <div className="mb-4">
-              <h1 className="text-xl font-semibold text-white">Shared video</h1>
-              <p className="mt-1 text-sm text-gray-400">
-                Press play to start watching. No account is required.
-              </p>
-            </div>
+            <div className="mb-4"></div>
             <PlaybackProvider>
               <VideoPlayer
                 src="/api/public/playback/manifest.m3u8"
@@ -112,9 +104,6 @@ export function PublicWatchPage() {
                 className="aspect-video w-full"
               />
             </PlaybackProvider>
-            <p className="mt-4 text-xs leading-5 text-gray-500">
-              Segmented playback is not DRM and cannot prevent copying or screen recording.
-            </p>
           </section>
         )}
       </div>

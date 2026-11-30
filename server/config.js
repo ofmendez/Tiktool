@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { getDomain } from 'tldts'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -10,6 +11,27 @@ function required(env, name) {
   const value = env[name]?.trim()
   if (!value) throw new Error(`Missing required server setting: ${name}`)
   return value
+}
+
+function canonicalHttpsOrigin(env, name) {
+  let url
+  try {
+    url = new URL(required(env, name))
+  } catch {
+    throw new Error(`${name} must be a canonical HTTPS origin without a path, query, or fragment.`)
+  }
+
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error(`${name} must be a canonical HTTPS origin without a path, query, or fragment.`)
+  }
+  return url
 }
 
 function isWithin(parent, candidate) {
@@ -40,18 +62,12 @@ export function loadConfig(env = process.env) {
     throw new Error('LOCAL_VIDEO_ROOT must be a directory.')
 
   const ownerPassword = required(env, 'APP_OWNER_PASSWORD')
-  const publicAppUrl = new URL(required(env, 'PUBLIC_APP_URL'))
-  if (
-    publicAppUrl.protocol !== 'https:' ||
-    publicAppUrl.username ||
-    publicAppUrl.password ||
-    publicAppUrl.pathname !== '/' ||
-    publicAppUrl.search ||
-    publicAppUrl.hash
-  ) {
-    throw new Error(
-      'PUBLIC_APP_URL must be a canonical HTTPS origin without a path, query, or fragment.',
-    )
+  const publicAppUrl = canonicalHttpsOrigin(env, 'PUBLIC_APP_URL')
+  const publicShareUrl = canonicalHttpsOrigin(env, 'PUBLIC_SHARE_URL')
+  const libraryDomain = getDomain(publicAppUrl.hostname, { allowPrivateDomains: true })
+  const shareDomain = getDomain(publicShareUrl.hostname, { allowPrivateDomains: true })
+  if (!libraryDomain || !shareDomain || libraryDomain === shareDomain) {
+    throw new Error('PUBLIC_APP_URL and PUBLIC_SHARE_URL must use distinct registrable domains.')
   }
 
   const dataDirectory = createPrivateDirectory(required(env, 'APP_DATA_DIR'), 'APP_DATA_DIR')
@@ -110,6 +126,7 @@ export function loadConfig(env = process.env) {
     videoRoot,
     ownerPassword,
     publicOrigin: publicAppUrl.origin,
+    publicShareOrigin: publicShareUrl.origin,
     dataDirectory,
     databasePath: path.join(dataDirectory, 'shares.sqlite'),
     hlsCacheDirectory,

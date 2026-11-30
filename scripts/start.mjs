@@ -34,3 +34,4 @@ process.on('SIGTERM', () => stop(0))
 
 start('node', ['server/index.js'])
 start(process.execPath, ['server/web.js'])
+start(process.execPath, ['server/share-web.js'])
