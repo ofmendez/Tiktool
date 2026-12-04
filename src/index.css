@@ -13,6 +13,16 @@ body {
   height: 100%;
 }
 
+.video-card-list {
+  contain-intrinsic-size: auto 60px;
+}
+
+.video-card-preview-surface {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;

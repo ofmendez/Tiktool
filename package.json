@@ -9,7 +9,7 @@
     "start": "bun --env-file-if-exists=.env scripts/start.mjs",
     "build": "vite build",
     "ci": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run build",
-    "test": "node --test server/*.test.js",
+    "test": "node --test server/*.test.js src/utils/*.test.js",
     "typecheck": "tsc --noEmit -p jsconfig.json",
     "lint": "oxlint .",
     "format:check": "oxfmt --check . '!**/*.md'",

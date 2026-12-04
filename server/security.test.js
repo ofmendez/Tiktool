@@ -46,9 +46,17 @@ if (args.includes('-encoders')) {
 const playlist = args.at(-1)
 const pattern = args[args.indexOf('-hls_segment_filename') + 1]
 const segment = pattern.replace('%05d', '00000')
+const source = args[args.indexOf('-i') + 1]
+const isSlowPackage = fs.readFileSync(source, 'utf8').includes('slow packaging')
 fs.mkdirSync(path.dirname(playlist), { recursive: true })
 fs.writeFileSync(segment, Buffer.from('test transport stream'))
-fs.writeFileSync(playlist, '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:1.0,\\nseg-00000.ts\\n#EXT-X-ENDLIST\\n')
+const eventPlaylist = '#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-TARGETDURATION:2\\n#EXT-X-PLAYLIST-TYPE:EVENT\\n#EXTINF:2.0,\\nseg-00000.ts\\n'
+fs.writeFileSync(playlist, eventPlaylist)
+if (isSlowPackage) {
+  setTimeout(() => fs.writeFileSync(playlist, eventPlaylist + '#EXT-X-ENDLIST\\n'), 1500)
+} else {
+  fs.writeFileSync(playlist, eventPlaylist + '#EXT-X-ENDLIST\\n')
+}
 `,
     { mode: 0o700 },
   )
@@ -267,6 +275,7 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
       `/api/videos/${video.id}/thumbnail`,
       '/api/shares',
       `/api/private/playback/manifest.m3u8?video=${video.id}`,
+      `/api/private/playback/stream/${video.id}`,
     ]) {
       const response = await fetch(`${baseUrl}${url}`)
       assert.equal(response.status, 401, `expected owner authorization for ${url}`)
@@ -300,7 +309,38 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
     assert.equal(inventory.length, 1)
     assert.equal(inventory[0].relativePath, undefined)
     assert.equal(inventory[0].folderPath, 'private-season')
+    assert.equal(inventory[0].directPlaybackUrl, `/api/private/playback/stream/${video.id}`)
     assert.equal(JSON.stringify(inventory).includes(runtime.videoRoot), false)
+
+    const directStreamUrl = `${baseUrl}${inventory[0].directPlaybackUrl}`
+    const firstBytes = await fetch(directStreamUrl, {
+      headers: { Cookie: ownerCookie, Range: 'bytes=0-4' },
+    })
+    assert.equal(firstBytes.status, 206)
+    assert.equal(firstBytes.headers.get('accept-ranges'), 'bytes')
+    assert.equal(firstBytes.headers.get('content-range'), 'bytes 0-4/17')
+    assert.equal(firstBytes.headers.get('content-type'), 'video/mp4')
+    assert.equal(await firstBytes.text(), 'test ')
+
+    const suffixBytes = await fetch(directStreamUrl, {
+      headers: { Cookie: ownerCookie, Range: 'bytes=-5' },
+    })
+    assert.equal(suffixBytes.status, 206)
+    assert.equal(await suffixBytes.text(), 'video')
+
+    const invalidRange = await fetch(directStreamUrl, {
+      headers: { Cookie: ownerCookie, Range: 'bytes=99-100' },
+    })
+    assert.equal(invalidRange.status, 416)
+    assert.equal(invalidRange.headers.get('content-range'), 'bytes */17')
+
+    const headRange = await fetch(directStreamUrl, {
+      method: 'HEAD',
+      headers: { Cookie: ownerCookie, Range: 'bytes=0-0' },
+    })
+    assert.equal(headRange.status, 206)
+    assert.equal(headRange.headers.get('content-length'), '1')
+    assert.equal(await headRange.text(), '')
 
     const thumbnailHash = crypto
       .createHash('md5')
@@ -492,9 +532,57 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
   })
 })
 
+test('private HLS playback returns its first segment before packaging finishes', async () => {
+  await withApplication(async (runtime) => {
+    const { baseUrl, videoLibrary, videoPath } = runtime
+    const video = videoLibrary.list()[0]
+    fs.writeFileSync(videoPath, Buffer.from('slow packaging source'))
+    const ownerCookie = await ownerLogin(baseUrl)
+
+    const startedAt = Date.now()
+    const firstManifestResponse = await fetch(
+      `${baseUrl}/api/private/playback/manifest.m3u8?video=${video.id}`,
+      { headers: { Cookie: ownerCookie } },
+    )
+    const firstManifest = await firstManifestResponse.text()
+
+    assert.equal(firstManifestResponse.status, 200)
+    assert.ok(Date.now() - startedAt < 1000, 'manifest should not wait for the full package')
+    assert.match(firstManifest, /#EXT-X-PLAYLIST-TYPE:EVENT/)
+    assert.doesNotMatch(firstManifest, /#EXT-X-ENDLIST/)
+
+    const segmentUrl = firstManifest
+      .split('\n')
+      .find((line) => line.startsWith('/api/private/playback/segments/'))
+    assert.ok(segmentUrl)
+    const segmentResponse = await fetch(`${baseUrl}${segmentUrl}`, {
+      headers: { Cookie: ownerCookie },
+    })
+    assert.equal(segmentResponse.status, 200)
+    assert.equal(await segmentResponse.text(), 'test transport stream')
+
+    await new Promise((resolve) => setTimeout(resolve, 1600))
+    const completedManifestResponse = await fetch(
+      `${baseUrl}/api/private/playback/manifest.m3u8?video=${video.id}`,
+      { headers: { Cookie: ownerCookie } },
+    )
+    const completedManifest = await completedManifestResponse.text()
+    assert.equal(completedManifestResponse.status, 200)
+    assert.match(completedManifest, /#EXT-X-ENDLIST/)
+    assert.match(completedManifest, /\/api\/private\/playback\/segments\/[a-f0-9]{48}\//)
+  })
+})
+
 test('library and share listeners preserve new and legacy share playback flows', async () => {
   await withApplication(async (runtime) => {
     const { baseUrl, root, repository, videoLibrary } = runtime
+    fs.mkdirSync(path.join(root, '.vite'), { recursive: true })
+    fs.writeFileSync(
+      path.join(root, '.vite', 'manifest.json'),
+      JSON.stringify({
+        'share.html': { isEntry: true, src: 'share.html', file: 'assets/share.js' },
+      }),
+    )
     const libraryWeb = createWebHandler({ distDirectory: root, apiTarget: baseUrl })
     const shareWeb = createShareWebHandler({ distDirectory: root, apiTarget: baseUrl })
     const requestThrough = (handler, origin, pathname, init) =>
@@ -509,6 +597,27 @@ test('library and share listeners preserve new and legacy share playback flows',
     const ownerCookie = cookieFrom(login)
 
     const video = videoLibrary.list()[0]
+    const ownerRange = await requestThrough(
+      libraryWeb,
+      PUBLIC_ORIGIN,
+      `/api/private/playback/stream/${video.id}`,
+      {
+        headers: { Cookie: ownerCookie, Range: 'bytes=0-4' },
+      },
+    )
+    assert.equal(ownerRange.status, 206)
+    assert.equal(await ownerRange.text(), 'test ')
+
+    const blockedPrivateStream = await requestThrough(
+      shareWeb,
+      PUBLIC_SHARE_ORIGIN,
+      `/api/private/playback/stream/${video.id}`,
+      {
+        headers: { Cookie: ownerCookie, Range: 'bytes=0-4' },
+      },
+    )
+    assert.equal(blockedPrivateStream.status, 404)
+
     const createShare = async () =>
       requestThrough(libraryWeb, PUBLIC_ORIGIN, '/api/shares', {
         method: 'POST',

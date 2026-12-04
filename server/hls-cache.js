@@ -1,53 +1,28 @@
 import crypto from 'node:crypto'
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import {
+  directorySize,
+  HLS_PLAYLIST_FILENAME,
+  HLS_SEGMENT_NAME,
+  isWithin,
+} from './hls-cache-utils.js'
+import { HlsPackager } from './hls-packager.js'
 
 const CACHE_METADATA = 'cache.json'
-const PLAYLIST = 'index.m3u8'
-const SEGMENT_NAME = /^seg-\d{5,}\.ts$/
-
-function isWithin(parent, candidate) {
-  const relative = path.relative(parent, candidate)
-  return (
-    relative === '' ||
-    (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
-  )
-}
-
-function directorySize(directory) {
-  let total = 0
-  let entries
-  try {
-    entries = fs.readdirSync(directory, { withFileTypes: true })
-  } catch {
-    return total
-  }
-
-  for (const entry of entries) {
-    const current = path.join(directory, entry.name)
-    try {
-      if (entry.isDirectory()) total += directorySize(current)
-      else if (entry.isFile()) total += fs.statSync(current).size
-    } catch {
-      // Ignore files removed while measuring cache usage.
-    }
-  }
-  return total
-}
+const PLAYLIST = HLS_PLAYLIST_FILENAME
 
 export class HlsCache {
   constructor({ directory, ffmpegPath, maxBytes, maxJobs }) {
     this.root = fs.realpathSync(directory)
-    this.ffmpegPath = ffmpegPath
     this.maxBytes = maxBytes
     this.maxJobs = maxJobs
     this.jobBudget = Math.floor(maxBytes / maxJobs)
+    this.packager = new HlsPackager({ ffmpegPath, jobBudget: this.jobBudget })
     this.jobsById = new Map()
     this.entriesByVideoKey = new Map()
     this.pendingByVideoKey = new Map()
     this.activeDirectories = new Set()
-    this.children = new Set()
     this.activeJobs = 0
     this.waiters = []
     this.loadExistingPackages()
@@ -121,46 +96,77 @@ export class HlsCache {
     }
 
     const pending = this.pendingByVideoKey.get(videoKey)
-    if (pending) return pending
+    if (pending) return pending.ready
 
-    const operation = this.withJobSlot(() => this.createPackage(video, stat, videoKey))
-    this.pendingByVideoKey.set(videoKey, operation)
-    try {
-      return await operation
-    } finally {
-      if (this.pendingByVideoKey.get(videoKey) === operation) {
-        this.pendingByVideoKey.delete(videoKey)
-      }
+    let resolveReady
+    let rejectReady
+    const packageState = {
+      ready: new Promise((resolve, reject) => {
+        resolveReady = resolve
+        rejectReady = reject
+      }),
+      resolveReady: (job) => {
+        if (packageState.readySettled) return
+        packageState.readySettled = true
+        resolveReady(job)
+      },
+      rejectReady: (error) => {
+        if (packageState.readySettled) return
+        packageState.readySettled = true
+        rejectReady(error)
+      },
+      readySettled: false,
     }
+
+    this.pendingByVideoKey.set(videoKey, packageState)
+    packageState.complete = Promise.resolve()
+      .then(() => this.withJobSlot(() => this.createPackage(video, stat, videoKey, packageState)))
+      .catch((error) => {
+        packageState.rejectReady(error)
+      })
+      .finally(() => {
+        if (this.pendingByVideoKey.get(videoKey) === packageState) {
+          this.pendingByVideoKey.delete(videoKey)
+        }
+      })
+    return packageState.ready
   }
 
-  async createPackage(video, sourceStat, videoKey) {
+  async createPackage(video, sourceStat, videoKey, packageState) {
     await this.ensureCapacity(this.jobBudget)
     const id = crypto.randomBytes(24).toString('hex')
     const directory = path.join(this.root, id)
     fs.mkdirSync(directory, { mode: 0o700 })
     this.activeDirectories.add(directory)
-
-    try {
-      await this.runFfmpeg(video.filePath, directory)
-      const playlistPath = path.join(directory, PLAYLIST)
-      if (!fs.statSync(playlistPath).isFile()) throw new Error('FFmpeg did not produce a playlist.')
-
-      const metadata = {
+    const job = {
+      id,
+      directory,
+      metadata: {
         version: 1,
         videoKey,
         sourceSize: sourceStat.size,
         sourceMtimeMs: sourceStat.mtimeMs,
         lastAccessedAt: Date.now(),
-      }
-      fs.writeFileSync(path.join(directory, CACHE_METADATA), JSON.stringify(metadata), {
+      },
+    }
+
+    try {
+      await this.packager.run(video.filePath, directory, () => {
+        this.jobsById.set(id, job)
+        packageState.resolveReady(job)
+      })
+      const playlistPath = path.join(directory, PLAYLIST)
+      if (!fs.statSync(playlistPath).isFile()) throw new Error('FFmpeg did not produce a playlist.')
+
+      job.metadata.lastAccessedAt = Date.now()
+      fs.writeFileSync(path.join(directory, CACHE_METADATA), JSON.stringify(job.metadata), {
         mode: 0o600,
       })
-      const job = { id, directory, metadata }
       this.jobsById.set(id, job)
       this.entriesByVideoKey.set(videoKey, job)
       return job
     } catch (error) {
+      this.jobsById.delete(id)
       fs.rmSync(directory, { recursive: true, force: true })
       throw error
     } finally {
@@ -188,84 +194,6 @@ export class HlsCache {
       }
       usage = Math.max(0, usage - size)
     }
-  }
-
-  runFfmpeg(sourcePath, outputDirectory) {
-    const playlistPath = path.join(outputDirectory, PLAYLIST)
-    const segmentPattern = path.join(outputDirectory, 'seg-%05d.ts')
-    const args = [
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-nostdin',
-      '-i',
-      sourcePath,
-      '-map',
-      '0:v:0?',
-      '-map',
-      '0:a:0?',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'veryfast',
-      '-crf',
-      '23',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '128k',
-      '-f',
-      'hls',
-      '-hls_time',
-      '6',
-      '-hls_playlist_type',
-      'vod',
-      '-hls_segment_filename',
-      segmentPattern,
-      playlistPath,
-    ]
-
-    return new Promise((resolve, reject) => {
-      let settled = false
-      let timedOut = false
-      let overLimit = false
-      const child = spawn(this.ffmpegPath, args, { stdio: ['ignore', 'ignore', 'ignore'] })
-      this.children.add(child)
-
-      const finish = (error) => {
-        if (settled) return
-        settled = true
-        clearInterval(sizeCheck)
-        clearTimeout(timeout)
-        this.children.delete(child)
-        if (error) reject(error)
-        else resolve()
-      }
-
-      const sizeCheck = setInterval(() => {
-        if (directorySize(outputDirectory) > this.jobBudget) {
-          overLimit = true
-          child.kill('SIGKILL')
-        }
-      }, 1000)
-      const timeout = setTimeout(
-        () => {
-          timedOut = true
-          child.kill('SIGKILL')
-        },
-        60 * 60 * 1000,
-      )
-      sizeCheck.unref()
-      timeout.unref()
-
-      child.on('error', () => finish(new Error('Unable to package this video for playback.')))
-      child.on('close', (code) => {
-        if (overLimit) finish(new Error('Video exceeds the configured HLS cache limit.'))
-        else if (timedOut) finish(new Error('Video packaging timed out.'))
-        else if (code !== 0) finish(new Error('Unable to package this video for playback.'))
-        else finish()
-      })
-    })
   }
 
   touch(job) {
@@ -296,7 +224,7 @@ export class HlsCache {
   }
 
   getSegmentPath(jobId, name) {
-    if (typeof name !== 'string' || !SEGMENT_NAME.test(name)) return null
+    if (typeof name !== 'string' || !HLS_SEGMENT_NAME.test(name)) return null
     const job = this.jobsById.get(jobId)
     if (!job) return null
     const segment = path.join(job.directory, name)
@@ -313,7 +241,7 @@ export class HlsCache {
   }
 
   close() {
-    for (const child of this.children) child.kill('SIGTERM')
+    this.packager.close()
   }
 }
 

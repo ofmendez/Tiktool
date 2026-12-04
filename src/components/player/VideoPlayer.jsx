@@ -1,21 +1,30 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useVideoPlayer } from './useVideoPlayer'
 import { useCustomControls } from './useCustomControls'
 import { ControlsOverlay } from './controls/ControlsOverlay'
 import { LoadingSpinner } from './LoadingSpinner'
 import { ErrorOverlay } from './ErrorOverlay'
+import { loadHls } from './hlsLoader'
 
 export function VideoPlayer({
   src,
+  fallbackSrc,
   videoId,
   poster,
   className,
-  forceCustomControls = false,
   onPlaybackStart,
+  autoPlay = false,
+  playbackStartTime,
 }) {
   const useCustomFromConfig = useCustomControls()
-  const useCustom = forceCustomControls || useCustomFromConfig
+  const useCustom = useCustomFromConfig
   const [retrySequence, setRetrySequence] = useState(0)
+  const [fallbackForSource, setFallbackForSource] = useState(null)
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false)
+  const autoplayAttemptedForRef = useRef(null)
+  const measuredMilestonesRef = useRef(new Set())
+  const isFallbackActive = fallbackForSource === src && fallbackSrc && fallbackSrc !== src
+  const activeSrc = isFallbackActive ? fallbackSrc : src
   const {
     videoRef,
     containerRef,
@@ -37,21 +46,21 @@ export function VideoPlayer({
     handleMouseLeave,
     handleRetry,
     setPlaybackError,
-  } = useVideoPlayer({ src, videoId })
+  } = useVideoPlayer({ src: activeSrc, videoId })
 
   useEffect(() => {
     const video = videoRef.current
-    if (!video || !src) return undefined
+    if (!video || !activeSrc) return undefined
 
     let cancelled = false
     let hls
-    const isHls = /\.m3u8(?:$|[?#])/i.test(src)
+    const isHls = /\.m3u8(?:$|[?#])/i.test(activeSrc)
 
     video.removeAttribute('src')
     video.load()
 
     if (!isHls || video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = src
+      video.src = activeSrc
       video.load()
       return () => {
         video.removeAttribute('src')
@@ -59,8 +68,8 @@ export function VideoPlayer({
       }
     }
 
-    import('hls.js')
-      .then(({ default: Hls }) => {
+    loadHls()
+      .then((Hls) => {
         if (cancelled) return
         if (!Hls.isSupported()) {
           setPlaybackError()
@@ -71,7 +80,7 @@ export function VideoPlayer({
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (data.fatal) setPlaybackError()
         })
-        hls.loadSource(src)
+        hls.loadSource(activeSrc)
         hls.attachMedia(video)
       })
       .catch(() => {
@@ -84,19 +93,60 @@ export function VideoPlayer({
       video.removeAttribute('src')
       video.load()
     }
-  }, [src, retrySequence, setPlaybackError, videoRef])
+  }, [activeSrc, retrySequence, setPlaybackError, videoRef])
 
   function retryPlayback() {
-    if (/\.m3u8(?:$|[?#])/i.test(src || '')) {
+    if (/\.m3u8(?:$|[?#])/i.test(activeSrc || '')) {
       setRetrySequence((sequence) => sequence + 1)
     } else {
       handleRetry()
     }
   }
 
+  function measureStartup(milestone) {
+    if (!Number.isFinite(playbackStartTime) || measuredMilestonesRef.current.has(milestone)) return
+    measuredMilestonesRef.current.add(milestone)
+
+    try {
+      performance.measure(`library-video-click-to-${milestone}`, {
+        start: playbackStartTime,
+        end: performance.now(),
+      })
+    } catch {
+      // Performance measurements are optional and must not affect playback.
+    }
+  }
+
+  function handleCanPlay() {
+    measureStartup('canplay')
+    if (!autoPlay || autoplayAttemptedForRef.current === activeSrc) return
+
+    autoplayAttemptedForRef.current = activeSrc
+    try {
+      const playPromise = videoRef.current?.play()
+      playPromise?.catch((error) => {
+        if (error?.name === 'NotAllowedError') setAutoplayBlocked(true)
+      })
+    } catch (error) {
+      if (error?.name === 'NotAllowedError') setAutoplayBlocked(true)
+    }
+  }
+
+  function handleMediaError() {
+    if (activeSrc === src && fallbackSrc && fallbackSrc !== src) {
+      setAutoplayBlocked(false)
+      setFallbackForSource(src)
+    }
+  }
+
   function handleVideoPlay() {
+    setAutoplayBlocked(false)
     handlePlay()
     onPlaybackStart?.()
+  }
+
+  function handleVideoPlaying() {
+    measureStartup('playing')
   }
 
   return (
@@ -111,17 +161,32 @@ export function VideoPlayer({
         poster={poster}
         className="w-full h-full object-contain"
         playsInline
+        preload={autoPlay ? 'auto' : 'metadata'}
         controls={!useCustom}
         controlsList="nodownload noremoteplayback"
-        disablePictureInPicture={forceCustomControls}
+        onCanPlay={handleCanPlay}
         onLoadedMetadata={handleLoadedMetadata}
         onTimeUpdate={handleVideoTimeUpdate}
         onPlay={handleVideoPlay}
+        onPlaying={handleVideoPlaying}
+        onError={handleMediaError}
       />
 
       {status === 'loading' && <LoadingSpinner />}
 
       {status === 'error' && <ErrorOverlay isSupported={isSupported} onRetry={retryPlayback} />}
+
+      {autoplayBlocked && status !== 'playing' && status !== 'error' && (
+        <div className="absolute inset-x-0 top-4 z-20 flex justify-center px-4" aria-live="polite">
+          <button
+            type="button"
+            onClick={() => videoRef.current?.play()?.catch(() => {})}
+            className="rounded-md border border-white/20 bg-black/80 px-4 py-2 text-sm text-white shadow-lg"
+          >
+            El navegador bloqueó el inicio automático. Reproducir
+          </button>
+        </div>
+      )}
 
       {useCustom && (
         <ControlsOverlay

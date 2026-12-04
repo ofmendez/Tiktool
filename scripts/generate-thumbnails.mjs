@@ -1,4 +1,5 @@
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import crypto from 'crypto'
 import { spawn, spawnSync } from 'child_process'
@@ -68,6 +69,13 @@ const WEBP_QUALITY = Number(process.env.THUMBNAIL_WEBP_QUALITY || 72)
 
 const JPEG_QUALITY = Number(process.env.THUMBNAIL_JPEG_QUALITY || 5)
 
+// Limitar los procesos simultáneos evita saturar la máquina.
+// Puede ajustarse en .env con THUMBNAIL_CONCURRENCY.
+const DEFAULT_THUMBNAIL_CONCURRENCY = Math.max(1, Math.min(4, os.availableParallelism()))
+const THUMBNAIL_CONCURRENCY = Number(
+  process.env.THUMBNAIL_CONCURRENCY || DEFAULT_THUMBNAIL_CONCURRENCY,
+)
+
 const THUMBNAILS_DIR = path.join(LOCAL_VIDEOS_PATH, '.thumbnails')
 
 const VIDEO_EXTENSIONS = /\.(mp4|webm|mkv|avi|mov|m4v)$/i
@@ -96,6 +104,11 @@ if (!['webp', 'jpg', 'jpeg'].includes(THUMBNAIL_FORMAT)) {
 
 if (!Number.isFinite(THUMBNAIL_WIDTH) || THUMBNAIL_WIDTH <= 0) {
   console.error('❌ THUMBNAIL_WIDTH debe ser un número positivo.')
+  process.exit(1)
+}
+
+if (!Number.isSafeInteger(THUMBNAIL_CONCURRENCY) || THUMBNAIL_CONCURRENCY <= 0) {
+  console.error('❌ THUMBNAIL_CONCURRENCY debe ser un entero positivo.')
   process.exit(1)
 }
 
@@ -202,6 +215,7 @@ console.log(`📁 Directorio: ${LOCAL_VIDEOS_PATH}`)
 console.log(`🖼️  Formato: ${THUMBNAIL_FORMAT.toUpperCase()}`)
 console.log(`📐 Ancho máximo: ${THUMBNAIL_WIDTH}px`)
 console.log(`⚙️  Encoder: ${THUMBNAIL_ENCODER}`)
+console.log(`⚡ Procesos simultáneos: ${THUMBNAIL_CONCURRENCY}`)
 console.log(`🔧 FFmpeg: ${FFMPEG_BIN}`)
 console.log('')
 
@@ -352,8 +366,31 @@ async function run() {
   console.log('🚀 Generando miniaturas...')
   console.log('')
 
-  for (const video of videos) {
-    await processVideo(video)
+  let nextVideoIndex = 0
+  let hasProcessingError = false
+  let processingError
+
+  const workerCount = Math.min(videos.length, THUMBNAIL_CONCURRENCY)
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (nextVideoIndex < videos.length && !hasProcessingError) {
+      const video = videos[nextVideoIndex]
+      nextVideoIndex += 1
+
+      try {
+        await processVideo(video)
+      } catch (error) {
+        // Esperar a que terminen los trabajos ya iniciados antes de propagar
+        // errores inesperados, para no dejar procesos FFmpeg en ejecución.
+        hasProcessingError = true
+        processingError = error
+      }
+    }
+  })
+
+  await Promise.all(workers)
+
+  if (hasProcessingError) {
+    throw processingError
   }
 
   console.log('')

@@ -8,6 +8,7 @@ export function createVideo({
   id,
   name,
   url,
+  directPlaybackUrl = null,
   thumbnailUrl,
   thumbnailFallbackUrl,
   sourceType,
@@ -22,6 +23,7 @@ export function createVideo({
     id,
     name,
     url,
+    directPlaybackUrl,
     thumbnailUrl,
     thumbnailFallbackUrl,
     sourceType, // 'local' | 'network'

@@ -1,14 +1,14 @@
-import { useParams, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { useMemo } from 'react'
-import { getFolderContent } from '@/utils/folderHelper'
+import { getIndexedFolderContent } from '@/utils/libraryIndex'
 
-export function useCurrentFolder(videos) {
-  const { '*': currentPath = '' } = useParams()
+export function useCurrentFolder(libraryIndex, currentPath = '') {
   const navigate = useNavigate()
 
-  const { folders, files } = useMemo(() => {
-    return getFolderContent(videos, currentPath)
-  }, [videos, currentPath])
+  const { folders, files, folderStats } = useMemo(
+    () => getIndexedFolderContent(libraryIndex, currentPath),
+    [libraryIndex, currentPath],
+  )
 
   return {
     isRoot: currentPath === '',
@@ -16,6 +16,7 @@ export function useCurrentFolder(videos) {
     folderName: currentPath.split('/').pop(),
     folders,
     files,
+    folderStats,
     goBack: () => navigate(-1),
   }
 }

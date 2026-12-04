@@ -1,31 +1,58 @@
-import { useRef, useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { loadHls } from '@/components/player/hlsLoader'
+import { isHlsSource } from '@/utils/hoverPreview'
 
 export function HoverVideoPlayer({ src, isHovered, className }) {
   const videoRef = useRef(null)
-  const playTimeoutRef = useRef(null)
 
   useEffect(() => {
     const videoElement = videoRef.current
-    if (!videoElement) return
+    if (!videoElement || !src || !isHovered) return undefined
 
-    if (isHovered) {
-      playTimeoutRef.current = setTimeout(() => {
-        videoElement.play().catch(() => {})
+    let cancelled = false
+    let hls
+    let playTimeout
+    let playbackScheduled = false
+
+    const schedulePlayback = () => {
+      if (cancelled || playbackScheduled) return
+      playbackScheduled = true
+      playTimeout = window.setTimeout(() => {
+        if (!cancelled) videoElement.play().catch(() => {})
       }, 120)
+    }
+
+    videoElement.addEventListener('canplay', schedulePlayback, { once: true })
+
+    if (!isHlsSource(src) || videoElement.canPlayType('application/vnd.apple.mpegurl')) {
+      videoElement.src = src
+      videoElement.load()
     } else {
-      if (playTimeoutRef.current) clearTimeout(playTimeoutRef.current)
-      videoElement.pause()
-      try {
-        videoElement.currentTime = 0
-      } catch (e) {
-        // Ignorar DOM Exception si el video no ha cargado frames aún
-      }
+      loadHls()
+        .then((Hls) => {
+          if (cancelled || !Hls.isSupported()) return
+
+          hls = new Hls({
+            enableWorker: true,
+            maxBufferLength: 4,
+            backBufferLength: 0,
+          })
+          hls.loadSource(src)
+          hls.attachMedia(videoElement)
+        })
+        .catch(() => {})
     }
 
     return () => {
-      if (playTimeoutRef.current) clearTimeout(playTimeoutRef.current)
+      cancelled = true
+      if (playTimeout) window.clearTimeout(playTimeout)
+      videoElement.removeEventListener('canplay', schedulePlayback)
+      hls?.destroy()
+      videoElement.pause()
+      videoElement.removeAttribute('src')
+      videoElement.load()
     }
-  }, [isHovered])
+  }, [isHovered, src])
 
   return (
     <video
@@ -34,10 +61,12 @@ export function HoverVideoPlayer({ src, isHovered, className }) {
         className ||
         'w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity duration-300'
       }
-      src={src}
       preload="metadata"
+      playsInline
       muted
       loop
+      aria-hidden="true"
+      tabIndex={-1}
     />
   )
 }

@@ -17,6 +17,7 @@ export const localVideoAdapter = {
         id: file.id,
         name: file.name,
         url: file.playbackUrl,
+        directPlaybackUrl: file.directPlaybackUrl,
         thumbnailUrl: file.thumbnailUrl,
         thumbnailFallbackUrl: file.thumbnailUrl,
         sourceType: 'local',

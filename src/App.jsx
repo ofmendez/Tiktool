@@ -1,5 +1,5 @@
-import { Suspense, lazy } from 'react'
-import { Routes, Route } from 'react-router'
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { matchPath, Route, Routes, useLocation } from 'react-router'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { useVideoList } from '@/hooks/useVideoList'
 import { Header } from '@/components/layout/Header'
@@ -7,6 +7,9 @@ import { LoadingView, ErrorView } from '@/components/feedback/States'
 import { ErrorBoundary } from '@/components/feedback/ErrorBoundary'
 import { ROUTES } from '@/config/routes'
 import { Login } from '@/pages/Login'
+import { LibraryNavigationProvider } from '@/navigation/LibraryNavigationContext'
+import { createLibraryIndex, getLibraryFolderPath } from '@/utils/libraryIndex'
+import { pauseActiveHoverCard } from '@/components/video/hoverPreviewManager'
 
 const Library = lazy(() => import('@/pages/Library').then((m) => ({ default: m.Library })))
 const VideoPlayerPage = lazy(() =>
@@ -45,6 +48,37 @@ export default function App() {
 
 function AppShell() {
   const { videos, loading, error } = useVideoList()
+  const location = useLocation()
+  const lastLibraryLocation = useRef(null)
+  const currentFolderPath = getLibraryFolderPath(location.pathname, ROUTES.library)
+  const isLibraryRoute = currentFolderPath !== null
+  const isVideoRoute = Boolean(matchPath(ROUTES.video, location.pathname))
+  const libraryLocation = isLibraryRoute
+    ? location
+    : isVideoRoute
+      ? lastLibraryLocation.current
+      : null
+  const libraryFolderPath = libraryLocation
+    ? getLibraryFolderPath(libraryLocation.pathname, ROUTES.library)
+    : ''
+  const libraryIndex = useMemo(() => createLibraryIndex(videos), [videos])
+
+  useLayoutEffect(() => {
+    if (isLibraryRoute) lastLibraryLocation.current = location
+  }, [isLibraryRoute, location])
+
+  useEffect(() => {
+    const previousScrollRestoration = window.history.scrollRestoration
+    window.history.scrollRestoration = 'manual'
+
+    return () => {
+      window.history.scrollRestoration = previousScrollRestoration
+    }
+  }, [])
+
+  useEffect(() => {
+    if (isVideoRoute) pauseActiveHoverCard()
+  }, [isVideoRoute])
 
   return (
     <div className="min-h-screen bg-[#09090b] text-gray-100 font-sans selection:bg-indigo-500/30">
@@ -55,14 +89,33 @@ function AppShell() {
           {loading && <LoadingView />}
           {error && <ErrorView message={error} />}
           {!loading && !error && (
-            <Suspense fallback={<LoadingView />}>
-              <Routes>
-                <Route path={ROUTES.home} element={<Library videos={videos} />} />
-                <Route path={`${ROUTES.library}/*`} element={<Library videos={videos} />} />
-                <Route path={ROUTES.video} element={<VideoPlayerPage />} />
-                <Route path={ROUTES.shares} element={<ShareManagerPage videos={videos} />} />
-              </Routes>
-            </Suspense>
+            <LibraryNavigationProvider>
+              {libraryLocation && (
+                <Suspense fallback={<LoadingView />}>
+                  <div
+                    hidden={!isLibraryRoute}
+                    inert={!isLibraryRoute}
+                    aria-hidden={!isLibraryRoute}
+                  >
+                    <Library
+                      libraryIndex={libraryIndex}
+                      folderPath={libraryFolderPath}
+                      libraryLocation={libraryLocation}
+                      active={isLibraryRoute}
+                    />
+                  </div>
+                </Suspense>
+              )}
+              <Suspense fallback={<LoadingView />}>
+                <Routes>
+                  <Route
+                    path={ROUTES.video}
+                    element={<VideoPlayerPage libraryIndex={libraryIndex} />}
+                  />
+                  <Route path={ROUTES.shares} element={<ShareManagerPage videos={videos} />} />
+                </Routes>
+              </Suspense>
+            </LibraryNavigationProvider>
           )}
         </ErrorBoundary>
       </main>

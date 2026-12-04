@@ -99,7 +99,6 @@ export function PublicWatchPage() {
               <VideoPlayer
                 src="/api/public/playback/manifest.m3u8"
                 videoId="shared-video"
-                forceCustomControls
                 onPlaybackStart={recordPlaybackStart}
                 className="aspect-video w-full"
               />

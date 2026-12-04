@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { dataService } from '@/services/dataService'
 import { ENV } from '@/config/env'
+import { getVideoListRequest } from '@/utils/videoListRequest'
 
 /**
  * Hook personalizado para escanear y cargar la lista de todos los videos
@@ -13,6 +14,7 @@ export function useVideoList(type = ENV.VIDEO_SOURCE) {
   const [videos, setVideos] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const requestRef = useRef(null)
 
   useEffect(() => {
     let isMounted = true
@@ -22,8 +24,9 @@ export function useVideoList(type = ENV.VIDEO_SOURCE) {
       setError(null)
 
       try {
-        // dataService se encarga internamente de saber si es local o remoto
-        const list = await dataService.fetchVideoList(type)
+        const list = await getVideoListRequest(requestRef, type, () =>
+          dataService.fetchVideoList(type),
+        )
         if (isMounted) setVideos(list)
       } catch (err) {
         if (isMounted) setError(err.message || 'Error cargando lista de videos')

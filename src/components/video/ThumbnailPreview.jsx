@@ -1,6 +1,7 @@
 import { HoverVideoPlayer } from '@/components/video/HoverVideoPlayer'
 import { PlayIcon } from '@/components/layout/Icons'
 import { useState } from 'react'
+import { getHoverPreviewSource } from '@/utils/hoverPreview'
 
 function ThumbnailImage({ src, fallbackSrc, alt }) {
   const [currentSrc, setCurrentSrc] = useState(src)
@@ -29,12 +30,17 @@ function ThumbnailImage({ src, fallbackSrc, alt }) {
   )
 }
 
-export function ThumbnailPreview({ video, isHovered }) {
+export function ThumbnailPreview({ video, isHovered, viewMode = 'default' }) {
   const hasThumbnail = !!video.thumbnailUrl
-  const canPreviewOnHover = !video.url?.includes('.m3u8')
+  const previewSource = getHoverPreviewSource(video)
+  const isPreviewActive = isHovered && !!previewSource
 
   return (
-    <div className="relative aspect-video bg-black/60 overflow-hidden flex items-center justify-center">
+    <div
+      className={`video-card-preview-surface relative flex items-center justify-center overflow-hidden bg-black/60 ${
+        viewMode === 'list' ? 'aspect-auto h-14 w-24 shrink-0' : 'aspect-video'
+      }`}
+    >
       {/* Background Esqueleto estático: Siempre debajo de la imagen por orden visual del DOM */}
       <div className="absolute inset-0 w-full h-full bg-[#111] animate-pulse"></div>
 
@@ -47,20 +53,26 @@ export function ThumbnailPreview({ video, isHovered }) {
         />
       )}
 
-      {(!hasThumbnail || isHovered) && canPreviewOnHover && (
+      {isPreviewActive && (
         <HoverVideoPlayer
-          src={video.url}
+          src={previewSource}
           isHovered={isHovered}
-          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
-            hasThumbnail && !isHovered ? 'opacity-0' : 'opacity-80 group-hover:opacity-100 z-20'
-          }`}
+          className="absolute inset-0 z-20 h-full w-full object-cover opacity-80 transition-opacity duration-300 group-hover:opacity-100"
         />
       )}
 
       {/* Overlays decorativos */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-60 group-hover:opacity-40 transition-opacity pointer-events-none z-30"></div>
+      <div
+        className={`pointer-events-none absolute inset-0 z-30 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-60 transition-opacity group-hover:opacity-40 ${
+          viewMode === 'compact' || viewMode === 'list' ? 'hidden' : ''
+        }`}
+      />
 
-      <div className="absolute transition-transform duration-300 scale-90 group-hover:scale-110 opacity-70 group-hover:opacity-100 bg-indigo-600/80 p-3 rounded-full backdrop-blur-sm shadow-[0_0_15px_rgba(79,70,229,0.5)] pointer-events-none z-40">
+      <div
+        className={`pointer-events-none absolute z-40 scale-90 rounded-full bg-indigo-600/80 p-3 shadow-[0_0_15px_rgba(79,70,229,0.5)] backdrop-blur-sm transition-[transform,opacity] duration-300 ${
+          isPreviewActive ? 'opacity-0' : 'opacity-70 group-hover:scale-110 group-hover:opacity-100'
+        } ${viewMode === 'compact' || viewMode === 'list' ? 'hidden' : ''}`}
+      >
         <PlayIcon className="w-8 h-8 text-white ml-0.5" />
       </div>
     </div>

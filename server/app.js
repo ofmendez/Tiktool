@@ -68,6 +68,79 @@ function sendMediaFile(response, filePath) {
   stream.pipe(response)
 }
 
+function parseByteRange(rangeHeader, size) {
+  if (!rangeHeader) return null
+  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
+  if (!match || (!match[1] && !match[2]) || size === 0) return false
+
+  let start
+  let end
+  if (!match[1]) {
+    const suffixLength = Number(match[2])
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) return false
+    start = Math.max(0, size - suffixLength)
+    end = size - 1
+  } else {
+    start = Number(match[1])
+    end = match[2] ? Number(match[2]) : size - 1
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return false
+    if (start >= size || start > end) return false
+    end = Math.min(end, size - 1)
+  }
+
+  return { start, end }
+}
+
+function sendVideoFile(request, response, filePath) {
+  const contentType = {
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+  }[path.extname(filePath).toLowerCase()]
+
+  if (!contentType) {
+    sendJson(response, 404, { error: 'Video stream not found.' })
+    return
+  }
+
+  const stats = fs.statSync(filePath)
+  const range = parseByteRange(request.headers.range, stats.size)
+  if (range === false) {
+    response.writeHead(416, {
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'private, no-store',
+      'Content-Range': `bytes */${stats.size}`,
+      'Content-Type': contentType,
+      'X-Content-Type-Options': 'nosniff',
+    })
+    response.end()
+    return
+  }
+
+  const statusCode = range ? 206 : 200
+  const start = range?.start ?? 0
+  const end = range?.end ?? Math.max(0, stats.size - 1)
+  response.writeHead(statusCode, {
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, no-store',
+    'Content-Length': range ? end - start + 1 : stats.size,
+    'Content-Type': contentType,
+    ...(range ? { 'Content-Range': `bytes ${start}-${end}/${stats.size}` } : {}),
+    'X-Content-Type-Options': 'nosniff',
+  })
+
+  if (request.method === 'HEAD' || stats.size === 0) {
+    response.end()
+    return
+  }
+
+  const stream = fs.createReadStream(filePath, range ? { start, end } : undefined)
+  stream.on('error', () => response.destroy())
+  response.on('close', () => {
+    if (!response.writableEnded) stream.destroy()
+  })
+  stream.pipe(response)
+}
+
 async function sendManifest(response, hlsCache, video, visibility) {
   const job = await hlsCache.ensure(video)
   const playlistPath = hlsCache.getPlaylistPath(job.id)
@@ -298,6 +371,9 @@ export function createApplication({ config, repository, videoLibrary, hlsCache }
           mtime: video.mtime,
           thumbnailUrl: `/api/videos/${video.id}/thumbnail`,
           playbackUrl: `/api/private/playback/manifest.m3u8?video=${video.id}`,
+          directPlaybackUrl: /\.(mp4|webm)$/i.test(video.name)
+            ? `/api/private/playback/stream/${video.id}`
+            : null,
         }))
         sendJson(response, 200, videos)
         return
@@ -379,6 +455,19 @@ export function createApplication({ config, repository, videoLibrary, hlsCache }
           return
         }
         sendPrivateFile(response, thumbnailPath)
+        return
+      }
+
+      const directStreamMatch = requestUrl.pathname.match(
+        /^\/api\/private\/playback\/stream\/([a-f0-9]{64})$/,
+      )
+      if (['GET', 'HEAD'].includes(request.method) && directStreamMatch) {
+        const video = videoLibrary.resolveVideoRef(directStreamMatch[1])
+        if (!video) {
+          sendJson(response, 404, { error: 'Video unavailable.' })
+          return
+        }
+        sendVideoFile(request, response, video.filePath)
         return
       }
 

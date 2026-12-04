@@ -19,7 +19,7 @@ export function RequireAuth({ children }) {
       })
 
     return () => controller.abort()
-  }, [location.key])
+  }, [])
 
   if (status === 'checking') return <LoadingView />
   if (status === 'unauthenticated') {

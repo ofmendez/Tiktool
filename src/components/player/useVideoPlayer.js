@@ -43,6 +43,7 @@ export function useVideoPlayer({ src, videoId }) {
     if (!video) return
 
     const handleWaiting = () => setStatus('loading')
+    const handleLoadStart = () => setStatus('loading')
     const handlePlaying = () => setStatus('playing')
 
     const handleTimeUpdate = () => {
@@ -66,6 +67,7 @@ export function useVideoPlayer({ src, videoId }) {
     const handleMetadata = () => setDuration(video.duration)
     const handlePlayEvent = () => (video.volume = volume)
 
+    video.addEventListener('loadstart', handleLoadStart)
     video.addEventListener('waiting', handleWaiting)
     video.addEventListener('playing', handlePlaying)
     video.addEventListener('timeupdate', handleTimeUpdate)
@@ -73,9 +75,11 @@ export function useVideoPlayer({ src, videoId }) {
     video.addEventListener('ended', handleEnded)
     video.addEventListener('error', handleError)
     video.addEventListener('loadedmetadata', handleMetadata)
+    video.addEventListener('durationchange', handleMetadata)
     video.addEventListener('play', handlePlayEvent)
 
     return () => {
+      video.removeEventListener('loadstart', handleLoadStart)
       video.removeEventListener('waiting', handleWaiting)
       video.removeEventListener('playing', handlePlaying)
       video.removeEventListener('timeupdate', handleTimeUpdate)
@@ -83,6 +87,7 @@ export function useVideoPlayer({ src, videoId }) {
       video.removeEventListener('ended', handleEnded)
       video.removeEventListener('error', handleError)
       video.removeEventListener('loadedmetadata', handleMetadata)
+      video.removeEventListener('durationchange', handleMetadata)
       video.removeEventListener('play', handlePlayEvent)
     }
   }, [volume, saveProgress])
@@ -197,7 +202,11 @@ export function useVideoPlayer({ src, videoId }) {
     }
   }
 
-  const isSupported = Boolean(src && /\.(m3u8|mp4|webm)(?:$|[?#])/i.test(src))
+  const isSupported = Boolean(
+    src &&
+    (/\.(m3u8|mp4|webm)(?:$|[?#])/i.test(src) ||
+      /\/api\/private\/playback\/stream\/[a-f0-9]{64}$/.test(src)),
+  )
   const setPlaybackError = useCallback(() => setStatus('error'), [])
 
   return {

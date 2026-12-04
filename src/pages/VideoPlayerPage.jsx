@@ -1,13 +1,35 @@
-import { useParams, useNavigate } from 'react-router'
-import { useVideoList } from '@/hooks/useVideoList'
+import { useEffect, useRef } from 'react'
+import { useLocation, useParams, useNavigate } from 'react-router'
 import { VideoPlayer, PlaybackProvider } from '@/components/player'
+import { getVideoFolderPath, shouldPrepareDirectVideoFallback } from '@/utils/libraryNavigation'
+import { libraryPath, ROUTES } from '@/config/routes'
 
-export function VideoPlayerPage() {
+export function VideoPlayerPage({ libraryIndex }) {
   const { videoId } = useParams()
   const navigate = useNavigate()
-  const { videos } = useVideoList()
+  const location = useLocation()
+  const fallbackPreparedFor = useRef(null)
 
-  const video = videos.find((v) => v.id === videoId || v.videoId === videoId)
+  const video = libraryIndex.videosById.get(String(videoId))
+
+  useEffect(() => {
+    if (
+      !shouldPrepareDirectVideoFallback(video, location.state, videoId, fallbackPreparedFor.current)
+    )
+      return
+
+    fallbackPreparedFor.current = videoId
+    const folderPath = getVideoFolderPath(video)
+    const fallbackPath = folderPath ? libraryPath(folderPath) : ROUTES.home
+
+    navigate(fallbackPath, {
+      replace: true,
+      state: { directVideoReturn: { videoId } },
+    })
+    navigate(`${location.pathname}${location.search}${location.hash}`, {
+      state: { directFallbackPreparedFor: videoId },
+    })
+  }, [location, navigate, video, videoId])
 
   if (!video) {
     return (
@@ -42,10 +64,13 @@ export function VideoPlayerPage() {
         </button>
 
         <VideoPlayer
+          key={video.id || video.videoId}
           videoId={video.id || video.videoId}
-          src={video.url || video.src}
+          src={video.directPlaybackUrl || video.url || video.src}
+          fallbackSrc={video.directPlaybackUrl ? video.url : undefined}
           poster={video.thumbnailUrl || video.thumbnail || video.poster}
-          forceCustomControls
+          autoPlay={Boolean(location.state?.libraryOriginKey)}
+          playbackStartTime={location.state?.playbackStartTime}
           className="w-full flex-1 min-h-0"
         />
 
