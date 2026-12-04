@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router'
 import { useMemo } from 'react'
-import { getIndexedFolderContent } from '@/utils/libraryIndex'
+import { getIndexedFolderContent } from '../model/libraryIndex.js'
 
 export function useCurrentFolder(libraryIndex, currentPath = '') {
   const navigate = useNavigate()

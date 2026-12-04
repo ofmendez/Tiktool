@@ -1,7 +1,11 @@
 import { Link } from 'react-router'
 import { HomeIcon } from '@/components/layout/Icons'
 import { BreadcrumbCollapsed } from '@/components/layout/BreadcrumbCollapsed'
-import { buildCrumbs, truncate, MAX_VISIBLE_CRUMBS } from '@/utils/breadcrumbHelper'
+import {
+  buildCrumbs,
+  truncate,
+  MAX_VISIBLE_CRUMBS,
+} from '@/features/library/navigation/breadcrumbs'
 import { ROUTES, libraryPath } from '@/config/routes'
 
 function Separator() {

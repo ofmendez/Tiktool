@@ -1,14 +1,15 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { matchPath, Route, Routes, useLocation } from 'react-router'
 import { RequireAuth } from '@/auth/RequireAuth'
-import { useVideoList } from '@/hooks/useVideoList'
+import { useVideoList } from '@/features/library/hooks/useVideoList'
 import { Header } from '@/components/layout/Header'
 import { LoadingView, ErrorView } from '@/components/feedback/States'
 import { ErrorBoundary } from '@/components/feedback/ErrorBoundary'
 import { ROUTES } from '@/config/routes'
 import { Login } from '@/pages/Login'
-import { LibraryNavigationProvider } from '@/navigation/LibraryNavigationContext'
-import { createLibraryIndex, getLibraryFolderPath } from '@/utils/libraryIndex'
+import { LibraryNavigationProvider } from '@/features/library/navigation/LibraryNavigationContext'
+import { createLibraryIndex } from '@/features/library/model/libraryIndex'
+import { getLibraryFolderPath } from '@/features/library/navigation/libraryPath'
 import { pauseActiveHoverCard } from '@/components/video/hoverPreviewManager'
 
 const Library = lazy(() => import('@/pages/Library').then((m) => ({ default: m.Library })))

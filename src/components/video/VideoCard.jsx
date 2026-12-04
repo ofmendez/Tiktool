@@ -1,13 +1,13 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ThumbnailPreview } from '@/components/video/ThumbnailPreview'
 import { VideoMeta } from '@/components/video/VideoMeta'
-import { videoCardDomId } from '@/utils/libraryNavigation'
+import { videoCardDomId } from '@/features/library/navigation/libraryNavigation'
 import {
   registerActiveHoverCard,
   pauseActiveHoverCard,
   pauseActiveHoverCardForOwner,
 } from '@/components/video/hoverPreviewManager'
-import { getHoverPreviewSource } from '@/utils/hoverPreview'
+import { getHoverPreviewSource } from './hoverPreview'
 
 const TOUCH_HOLD_DELAY_MS = 450
 

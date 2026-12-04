@@ -3,21 +3,21 @@ import { Breadcrumb } from '@/components/layout/Breadcrumb'
 import { FolderGrid } from '@/components/layout/FolderGrid'
 import { VideoGrid } from '@/components/video/VideoGrid'
 import { EmptyView } from '@/components/feedback/States'
-import { useCurrentFolder } from '@/hooks/useCurrentFolder'
-import { useLibraryNavigation } from '@/navigation/LibraryNavigationContext'
+import { useCurrentFolder } from '@/features/library/hooks/useCurrentFolder'
+import { useLibraryNavigation } from '@/features/library/navigation/LibraryNavigationContext'
 import { useNavigate, useNavigationType } from 'react-router'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   clearDirectReturnMarker,
   restoreLibraryScroll,
   scrollToLibraryCard,
-} from '@/utils/libraryNavigation'
-import { sortLibraryContent } from '@/utils/librarySort'
+} from '@/features/library/navigation/libraryNavigation'
+import { sortLibraryContent } from '@/features/library/model/librarySort'
 import { LibraryViewControls } from '@/components/layout/LibraryViewControls'
 import { useLibraryPreferences } from '@/features/library/hooks/useLibraryPreferences'
 import { preloadHls } from '@/components/player/hlsLoader'
 import { videoPath } from '@/config/routes'
-import { isHlsSource } from '@/utils/hoverPreview'
+import { isHlsSource } from '@/components/video/hoverPreview'
 import { pauseActiveHoverCard } from '@/components/video/hoverPreviewManager'
 
 export function Library({ libraryIndex, folderPath = '', libraryLocation, active = true }) {

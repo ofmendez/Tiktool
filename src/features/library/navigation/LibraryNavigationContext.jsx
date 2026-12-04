@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useRef } from 'react'
-import { createLibraryEntryStore } from '@/utils/libraryNavigation'
+import { createLibraryEntryStore } from './libraryNavigation.js'
 
 const LibraryNavigationContext = createContext(null)
 

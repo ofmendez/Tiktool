@@ -4,7 +4,7 @@ import {
   pauseActiveHoverCard,
   pauseActiveHoverCardForOwner,
   registerActiveHoverCard,
-} from '../components/video/hoverPreviewManager.js'
+} from './hoverPreviewManager.js'
 
 test('only the active hover preview remains active and route changes pause it', () => {
   const deactivated = []

@@ -5,8 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'node:http'
 import test from 'node:test'
-import { createShareWebHandler, createWebHandler } from './web-handler.js'
-import { loadWebConfig } from './web-config.js'
+import { createShareWebHandler, createWebHandler } from '../../web-handler.js'
+import { loadWebConfig } from '../../web-config.js'
 
 async function withDist(callback) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tiktool-web-test-'))

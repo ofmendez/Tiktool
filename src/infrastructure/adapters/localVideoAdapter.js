@@ -4,7 +4,6 @@
  * Implementación del puerto VideoRepository para leer la biblioteca mediante la API protegida.
  */
 import { createVideo } from '@/domain/models/Video'
-import { buildVideoRelativePath } from '@/utils/folderHelper'
 
 export const localVideoAdapter = {
   async fetchList() {
@@ -21,7 +20,7 @@ export const localVideoAdapter = {
         thumbnailUrl: file.thumbnailUrl,
         thumbnailFallbackUrl: file.thumbnailUrl,
         sourceType: 'local',
-        relativePath: buildVideoRelativePath(file.folderPath, file.name),
+        relativePath: file.folderPath ? `${file.folderPath}/${file.name}` : file.name,
         metadata: {
           size: file.size,
           mtime: file.mtime,

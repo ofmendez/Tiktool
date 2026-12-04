@@ -1,7 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useParams, useNavigate } from 'react-router'
 import { VideoPlayer, PlaybackProvider } from '@/components/player'
-import { getVideoFolderPath, shouldPrepareDirectVideoFallback } from '@/utils/libraryNavigation'
+import {
+  getVideoFolderPath,
+  shouldPrepareDirectVideoFallback,
+} from '@/features/library/navigation/libraryNavigation'
 import { libraryPath, ROUTES } from '@/config/routes'
 
 export function VideoPlayerPage({ libraryIndex }) {

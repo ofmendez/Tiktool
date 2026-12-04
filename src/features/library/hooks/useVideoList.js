@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { dataService } from '@/services/dataService'
 import { ENV } from '@/config/env'
-import { getVideoListRequest } from '@/utils/videoListRequest'
+import { getVideoListRequest } from './videoListRequest.js'
 
 /**
  * Hook personalizado para escanear y cargar la lista de todos los videos

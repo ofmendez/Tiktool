@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { loadHls } from '@/components/player/hlsLoader'
-import { isHlsSource } from '@/utils/hoverPreview'
+import { isHlsSource } from './hoverPreview'
 
 export function HoverVideoPlayer({ src, isHovered, className }) {
   const videoRef = useRef(null)

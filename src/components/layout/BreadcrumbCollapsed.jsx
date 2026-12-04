@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { FolderIcon } from '@/components/layout/Icons'
-import { truncate } from '@/utils/breadcrumbHelper'
+import { truncate } from '@/features/library/navigation/breadcrumbs'
 import { libraryPath } from '@/config/routes'
 
 export function BreadcrumbCollapsed({ crumbs }) {

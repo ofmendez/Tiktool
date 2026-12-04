@@ -1,7 +1,7 @@
 import { HoverVideoPlayer } from '@/components/video/HoverVideoPlayer'
 import { PlayIcon } from '@/components/layout/Icons'
 import { useState } from 'react'
-import { getHoverPreviewSource } from '@/utils/hoverPreview'
+import { getHoverPreviewSource } from './hoverPreview'
 
 function ThumbnailImage({ src, fallbackSrc, alt }) {
   const [currentSrc, setCurrentSrc] = useState(src)
