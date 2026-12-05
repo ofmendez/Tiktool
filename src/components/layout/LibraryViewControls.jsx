@@ -115,103 +115,105 @@ export function LibraryViewControls({
         />
       )}
 
-      <div ref={containerRef} className="sticky top-16 z-40 -mx-4 px-4 py-2 sm:top-20">
+      <div className="sticky top-16 z-40 -mx-4 px-4 py-2 sm:top-20">
         <div className="flex justify-end">
-          <button
-            ref={triggerRef}
-            type="button"
-            aria-expanded={isOpen}
-            aria-controls="library-view-options"
-            aria-haspopup="dialog"
-            onClick={() => setIsOpen((open) => !open)}
-            className="flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-[#101018]/95 px-3 text-sm text-gray-100 shadow-sm transition hover:border-white/20 hover:bg-[#171722] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
-          >
-            <AdjustmentsIcon />
-            <span>Vista y orden</span>
-            <span className="max-w-28 truncate text-xs text-gray-400">
-              {viewMode === 'default' ? 'Predeterminada' : viewLabel} · {sortLabel}{' '}
-              {sortDirection === 'asc' ? '↑' : '↓'}
-            </span>
-          </button>
-        </div>
+          <div ref={containerRef} className="relative">
+            <button
+              ref={triggerRef}
+              type="button"
+              aria-expanded={isOpen}
+              aria-controls="library-view-options"
+              aria-haspopup="dialog"
+              onClick={() => setIsOpen((open) => !open)}
+              className="flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-[#101018]/95 px-3 text-sm text-gray-100 shadow-sm transition hover:border-white/20 hover:bg-[#171722] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-300"
+            >
+              <AdjustmentsIcon />
+              <span>Vista</span>
+              <span className="max-w-28 truncate text-xs text-gray-400">
+                {viewMode === 'default' ? 'Predeterminada' : viewLabel} · {sortLabel}{' '}
+                {sortDirection === 'asc' ? '↑' : '↓'}
+              </span>
+            </button>
 
-        {isOpen && (
-          <section
-            id="library-view-options"
-            role="dialog"
-            aria-label="Opciones de vista y orden"
-            className="absolute right-4 top-[calc(100%-0.25rem)] max-h-[70vh] w-[min(22rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#11111a] p-3 text-gray-100 shadow-xl shadow-black/40"
-          >
-            <fieldset>
-              <legend className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
-                Vista
-              </legend>
-              <div className="space-y-0.5">
-                {LIBRARY_VIEW_OPTIONS.map((option) => (
-                  <RadioOption
-                    key={option.value}
-                    name="library-view-mode"
-                    value={option.value}
-                    selectedValue={viewMode}
-                    label={option.label}
-                    onChange={onViewModeChange}
-                  />
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className="mt-3 border-t border-white/10 pt-3">
-              <legend className="px-3 pb-1 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
-                Ordenar por
-              </legend>
-              <div className="space-y-0.5">
-                {LIBRARY_SORT_OPTIONS.map((option) => (
-                  <RadioOption
-                    key={option.value}
-                    name="library-sort-by"
-                    value={option.value}
-                    selectedValue={sortBy}
-                    label={option.label}
-                    onChange={onSortByChange}
-                  />
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className="mt-3 border-t border-white/10 pt-3">
-              <legend className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
-                Dirección
-              </legend>
-              <div className="grid grid-cols-2 gap-2">
-                {LIBRARY_SORT_DIRECTION_OPTIONS.map((option) => {
-                  const selected = sortDirection === option.value
-
-                  return (
-                    <label
-                      key={option.value}
-                      className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-sm transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-indigo-300 ${
-                        selected
-                          ? 'border-indigo-300/40 bg-indigo-400/10 text-white'
-                          : 'border-white/10 text-gray-300 hover:bg-white/5'
-                      }`}
-                    >
-                      <span>{option.label}</span>
-                      <input
-                        className="peer sr-only"
-                        type="radio"
-                        name="library-sort-direction"
+            {isOpen && (
+              <section
+                id="library-view-options"
+                role="dialog"
+                aria-label="Opciones de vista y orden"
+                className="absolute right-0 top-[calc(100%+0.25rem)] max-h-[70vh] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#11111a] p-3 text-gray-100 shadow-xl shadow-black/40"
+              >
+                <fieldset>
+                  <legend className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
+                    Vista
+                  </legend>
+                  <div className="space-y-0.5">
+                    {LIBRARY_VIEW_OPTIONS.map((option) => (
+                      <RadioOption
+                        key={option.value}
+                        name="library-view-mode"
                         value={option.value}
-                        checked={selected}
-                        onChange={() => onSortDirectionChange(option.value)}
+                        selectedValue={viewMode}
+                        label={option.label}
+                        onChange={onViewModeChange}
                       />
-                      <SelectionDot selected={selected} />
-                    </label>
-                  )
-                })}
-              </div>
-            </fieldset>
-          </section>
-        )}
+                    ))}
+                  </div>
+                </fieldset>
+
+                <fieldset className="mt-3 border-t border-white/10 pt-3">
+                  <legend className="px-3 pb-1 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
+                    Ordenar por
+                  </legend>
+                  <div className="space-y-0.5">
+                    {LIBRARY_SORT_OPTIONS.map((option) => (
+                      <RadioOption
+                        key={option.value}
+                        name="library-sort-by"
+                        value={option.value}
+                        selectedValue={sortBy}
+                        label={option.label}
+                        onChange={onSortByChange}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
+
+                <fieldset className="mt-3 border-t border-white/10 pt-3">
+                  <legend className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.12em] text-gray-400">
+                    Dirección
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {LIBRARY_SORT_DIRECTION_OPTIONS.map((option) => {
+                      const selected = sortDirection === option.value
+
+                      return (
+                        <label
+                          key={option.value}
+                          className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 text-sm transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-indigo-300 ${
+                            selected
+                              ? 'border-indigo-300/40 bg-indigo-400/10 text-white'
+                              : 'border-white/10 text-gray-300 hover:bg-white/5'
+                          }`}
+                        >
+                          <span>{option.label}</span>
+                          <input
+                            className="peer sr-only"
+                            type="radio"
+                            name="library-sort-direction"
+                            value={option.value}
+                            checked={selected}
+                            onChange={() => onSortDirectionChange(option.value)}
+                          />
+                          <SelectionDot selected={selected} />
+                        </label>
+                      )
+                    })}
+                  </div>
+                </fieldset>
+              </section>
+            )}
+          </div>
+        </div>
       </div>
     </>
   )
