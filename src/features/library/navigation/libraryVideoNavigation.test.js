@@ -6,6 +6,7 @@ import {
   createLibraryVideoNavigationState,
   createLibraryVideoRouteReplacement,
   getLibraryVideoNavigationContext,
+  getLibraryVideoNavigationDirection,
   getLibraryVideoWrapNotice,
   isLibraryVideoNavigationControl,
 } from './libraryVideoNavigation.js'
@@ -88,6 +89,13 @@ test('wrap notices are directional and absent when navigation does not wrap', ()
     'Has llegado al principio de la carpeta. Continuando desde el final.',
   )
   assert.equal(getLibraryVideoWrapNotice(false, 'next'), null)
+})
+
+test('vertical gesture direction matches the requested adjacent video', () => {
+  assert.equal(getLibraryVideoNavigationDirection(-120), 'next')
+  assert.equal(getLibraryVideoNavigationDirection(120), 'previous')
+  assert.equal(getLibraryVideoNavigationDirection(0), null)
+  assert.equal(getLibraryVideoNavigationDirection(Number.NaN), null)
 })
 
 test('library gestures ignore explicit player controls and native control hit areas', () => {

@@ -1,0 +1,87 @@
+.library-video-transition-viewport {
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #000;
+  isolation: isolate;
+}
+
+.library-video-transition-stage {
+  --library-video-drag-offset: 0px;
+  --library-video-exit-offset: 0%;
+  transform: translate3d(
+    0,
+    calc(var(--library-video-drag-offset) + var(--library-video-exit-offset)),
+    0
+  );
+}
+
+.library-video-transition-stage.is-enabled video {
+  touch-action: pan-x pinch-zoom;
+}
+
+.library-video-transition-stage[data-video-transition-phase='dragging'],
+.library-video-transition-stage[data-video-transition-phase='leaving'],
+.library-video-transition-stage[data-video-transition-phase='snapping'],
+.library-video-transition-stage[data-video-transition-phase='entering'] {
+  will-change: transform;
+}
+
+.library-video-transition-stage[data-video-transition-phase='dragging'] {
+  transition: none;
+}
+
+.library-video-transition-stage[data-video-transition-phase='leaving'] {
+  transition: transform 150ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.library-video-transition-stage[data-video-transition-phase='leaving'][data-video-transition-direction='next'] {
+  --library-video-exit-offset: -100%;
+}
+
+.library-video-transition-stage[data-video-transition-phase='leaving'][data-video-transition-direction='previous'] {
+  --library-video-exit-offset: 100%;
+}
+
+.library-video-transition-stage[data-video-transition-phase='snapping'] {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --library-video-exit-offset: 0%;
+}
+
+.library-video-transition-stage[data-video-transition-phase='entering'][data-video-transition-direction='next'] {
+  animation: library-video-enter-next 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.library-video-transition-stage[data-video-transition-phase='entering'][data-video-transition-direction='previous'] {
+  animation: library-video-enter-previous 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes library-video-enter-next {
+  from {
+    transform: translate3d(0, 100%, 0);
+    opacity: 0.85;
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes library-video-enter-previous {
+  from {
+    transform: translate3d(0, -100%, 0);
+    opacity: 0.85;
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-video-transition-stage {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -60,6 +60,11 @@ export function getLibraryVideoWrapNotice(wrapped, direction) {
   return null
 }
 
+export function getLibraryVideoNavigationDirection(deltaY) {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return null
+  return deltaY < 0 ? 'next' : 'previous'
+}
+
 export function isLibraryVideoNavigationControl(target, clientY) {
   if (!target || typeof target.closest !== 'function') return false
 

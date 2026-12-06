@@ -8,6 +8,7 @@ import {
 } from '@/features/library/navigation/libraryNavigation'
 import { libraryPath, ROUTES } from '@/config/routes'
 import { requestShareCreation } from './shareActions.js'
+import './VideoPlayerPage.css'
 
 function CreateShareLinkAction({ videoId }) {
   const [creating, setCreating] = useState(false)
@@ -111,7 +112,11 @@ export function VideoPlayerPage({ libraryIndex }) {
   const fallbackPreparedFor = useRef(null)
 
   const video = libraryIndex.videosById.get(String(videoId))
-  const { containerRef, wrapNotice } = useLibraryVideoNavigation({
+  const {
+    containerRef,
+    wrapNotice,
+    enabled: libraryNavigationEnabled,
+  } = useLibraryVideoNavigation({
     libraryIndex,
     locationState: location.state,
     videoId,
@@ -169,27 +174,34 @@ export function VideoPlayerPage({ libraryIndex }) {
           Back
         </button>
 
-        <div ref={containerRef} className="relative flex-1 min-h-0">
-          <VideoPlayer
-            key={video.id || video.videoId}
-            videoId={video.id || video.videoId}
-            src={video.directPlaybackUrl || video.url || video.src}
-            fallbackSrc={video.directPlaybackUrl ? video.url : undefined}
-            poster={video.thumbnailUrl || video.thumbnail || video.poster}
-            autoPlay={Boolean(location.state?.libraryOriginKey)}
-            playbackStartTime={location.state?.playbackStartTime}
-            className="w-full h-full"
+        <div className="library-video-transition-viewport relative flex-1 min-h-0">
+          <div
+            ref={containerRef}
+            className={`library-video-transition-stage absolute inset-0 ${
+              libraryNavigationEnabled ? 'is-enabled' : ''
+            }`}
           >
-            {wrapNotice && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2 rounded-lg border border-white/15 bg-black/85 px-4 py-2 text-center text-sm text-white shadow-lg"
-              >
-                {wrapNotice}
-              </div>
-            )}
-          </VideoPlayer>
+            <VideoPlayer
+              key={video.id || video.videoId}
+              videoId={video.id || video.videoId}
+              src={video.directPlaybackUrl || video.url || video.src}
+              fallbackSrc={video.directPlaybackUrl ? video.url : undefined}
+              poster={video.thumbnailUrl || video.thumbnail || video.poster}
+              autoPlay={Boolean(location.state?.libraryOriginKey)}
+              playbackStartTime={location.state?.playbackStartTime}
+              className="w-full h-full"
+            >
+              {wrapNotice && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="pointer-events-none absolute left-1/2 top-4 z-30 -translate-x-1/2 rounded-lg border border-white/15 bg-black/85 px-4 py-2 text-center text-sm text-white shadow-lg"
+                >
+                  {wrapNotice}
+                </div>
+              )}
+            </VideoPlayer>
+          </div>
         </div>
 
         <div className="mt-4 flex shrink-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
