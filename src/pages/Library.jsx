@@ -19,6 +19,7 @@ import { preloadHls } from '@/components/player/hlsLoader'
 import { videoPath } from '@/config/routes'
 import { isHlsSource } from '@/components/video/hoverPreview'
 import { pauseActiveHoverCard } from '@/components/video/hoverPreviewManager'
+import { createLibraryVideoNavigationState } from '@/features/library/navigation/libraryVideoNavigation'
 
 export function Library({ libraryIndex, folderPath = '', libraryLocation, active = true }) {
   const { isRoot, currentPath, folders, files, folderStats } = useCurrentFolder(
@@ -107,7 +108,13 @@ export function Library({ libraryIndex, folderPath = '', libraryLocation, active
         scrollY: window.scrollY,
       })
       navigateTo(videoPath(id), {
-        state: { libraryOriginKey: location.key, playbackStartTime },
+        state: createLibraryVideoNavigationState({
+          libraryOriginKey: location.key,
+          folderPath: currentPath,
+          sortBy,
+          sortDirection,
+          playbackStartTime,
+        }),
       })
     },
     [
@@ -118,6 +125,8 @@ export function Library({ libraryIndex, folderPath = '', libraryLocation, active
       location.search,
       navigateTo,
       saveLibraryEntry,
+      sortBy,
+      sortDirection,
     ],
   )
 

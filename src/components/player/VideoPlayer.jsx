@@ -15,6 +15,7 @@ export function VideoPlayer({
   onPlaybackStart,
   autoPlay = false,
   playbackStartTime,
+  children,
 }) {
   const useCustomFromConfig = useCustomControls()
   const useCustom = useCustomFromConfig
@@ -203,6 +204,8 @@ export function VideoPlayer({
           onToggleFullscreen={toggleFullscreen}
         />
       )}
+
+      {children}
     </div>
   )
 }
