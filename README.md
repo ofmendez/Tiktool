@@ -43,6 +43,23 @@ The cache can be removed to reclaim space; it will be regenerated as needed.
 Share and event records live in `APP_DATA_DIR/shares.sqlite` and persist across
 restarts.
 
+Link recopy uses the optional server-only `SHARE_TOKEN_ENCRYPTION_KEY`. Generate
+a dedicated 32-byte key with
+`node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`
+and store it in the deployment secret manager or a private `.env` file. The
+service continues digest-based link validation if the key is absent, but share
+creation, copying, and replacement fail closed. Back up the key separately from
+the database; do not commit it or put it in a `VITE_*` variable.
+
+Device correlation is disabled by default (`DEVICE_ANALYTICS_ENABLED=false`).
+Enabling it requires a separate 32-byte `DEVICE_ANALYTICS_HMAC_KEY`; never reuse
+the token-encryption key. Set `DEVICE_ANALYTICS_KEY_VERSION` when rotating that
+key. Only a keyed hash of a first-party random browser UUID is stored, for at
+most 30 days. See `docs/privacy/share-analytics-review.md` for the approval
+record and approved public notice.
+Operational rollout, key rotation, and privacy rollback steps are in
+`docs/operations/share-analytics.md`.
+
 ## Development
 
 After configuring `.env`, run:

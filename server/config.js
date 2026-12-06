@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process'
+import { Buffer } from 'node:buffer'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -32,6 +33,21 @@ function canonicalHttpsOrigin(env, name) {
     throw new Error(`${name} must be a canonical HTTPS origin without a path, query, or fragment.`)
   }
   return url
+}
+
+function optionalKey(env, name) {
+  const value = env[name]?.trim()
+  if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) return null
+  const key = Buffer.from(value, 'base64url')
+  return key.length === 32 && key.toString('base64url') === value ? key : null
+}
+
+function booleanSetting(env, name, defaultValue = false) {
+  const value = env[name]?.trim().toLowerCase()
+  if (!value) return defaultValue
+  if (value === 'true') return true
+  if (value === 'false') return false
+  throw new Error(`${name} must be set to "true" or "false".`)
 }
 
 function isWithin(parent, candidate) {
@@ -121,6 +137,22 @@ export function loadConfig(env = process.env) {
   if (!Number.isInteger(hlsMaxJobs) || hlsMaxJobs < 1 || hlsMaxJobs > 8) {
     throw new Error('HLS_MAX_JOBS must be an integer between 1 and 8.')
   }
+  const hlsMaxQueuedJobs = Number(env.HLS_MAX_QUEUED_JOBS || hlsMaxJobs * 2)
+  if (!Number.isInteger(hlsMaxQueuedJobs) || hlsMaxQueuedJobs < 0 || hlsMaxQueuedJobs > 32) {
+    throw new Error('HLS_MAX_QUEUED_JOBS must be an integer between 0 and 32.')
+  }
+  const hlsPublicWarmupEnabled = booleanSetting(env, 'HLS_PUBLIC_WARMUP_ENABLED', true)
+
+  const shareTokenEncryptionKey = optionalKey(env, 'SHARE_TOKEN_ENCRYPTION_KEY')
+  const deviceAnalyticsHmacKey = optionalKey(env, 'DEVICE_ANALYTICS_HMAC_KEY')
+  const deviceAnalyticsEnabled = booleanSetting(env, 'DEVICE_ANALYTICS_ENABLED')
+  if (deviceAnalyticsEnabled && !deviceAnalyticsHmacKey) {
+    throw new Error('DEVICE_ANALYTICS_ENABLED requires a valid DEVICE_ANALYTICS_HMAC_KEY.')
+  }
+  const deviceAnalyticsKeyVersion = env.DEVICE_ANALYTICS_KEY_VERSION?.trim() || 'v1'
+  if (!/^[A-Za-z0-9_-]{1,16}$/.test(deviceAnalyticsKeyVersion)) {
+    throw new Error('DEVICE_ANALYTICS_KEY_VERSION must be 1–16 letters, numbers, "_" or "-".')
+  }
 
   return Object.freeze({
     videoRoot,
@@ -135,5 +167,11 @@ export function loadConfig(env = process.env) {
     port,
     hlsMaxBytes,
     hlsMaxJobs,
+    hlsMaxQueuedJobs,
+    hlsPublicWarmupEnabled,
+    shareTokenEncryptionKey,
+    deviceAnalyticsEnabled,
+    deviceAnalyticsHmacKey,
+    deviceAnalyticsKeyVersion,
   })
 }

@@ -59,6 +59,7 @@ export class HlsPackager {
     ]
 
     return new Promise((resolve, reject) => {
+      const startedAt = Date.now()
       let settled = false
       let firstSegmentReady = false
       let timedOut = false
@@ -78,7 +79,7 @@ export class HlsPackager {
             const segmentStats = fs.statSync(path.join(outputDirectory, line))
             if (!segmentStats.isFile() || segmentStats.size === 0) continue
             firstSegmentReady = true
-            onFirstSegmentReady()
+            onFirstSegmentReady({ firstSegmentMs: Math.max(0, Date.now() - startedAt) })
             return
           } catch {
             // The segment may still be moving into place; check again shortly.

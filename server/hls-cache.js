@@ -12,11 +12,26 @@ import { HlsPackager } from './hls-packager.js'
 const CACHE_METADATA = 'cache.json'
 const PLAYLIST = HLS_PLAYLIST_FILENAME
 
+function capacityError() {
+  const error = new Error('HLS preparation capacity is currently unavailable.')
+  error.code = 'HLS_CAPACITY'
+  return error
+}
+
 export class HlsCache {
-  constructor({ directory, ffmpegPath, maxBytes, maxJobs }) {
+  constructor({
+    directory,
+    ffmpegPath,
+    maxBytes,
+    maxJobs,
+    maxQueuedJobs = maxJobs,
+    onMetric = () => {},
+  }) {
     this.root = fs.realpathSync(directory)
     this.maxBytes = maxBytes
     this.maxJobs = maxJobs
+    this.maxQueuedJobs = maxQueuedJobs
+    this.onMetric = onMetric
     this.jobBudget = Math.floor(maxBytes / maxJobs)
     this.packager = new HlsPackager({ ffmpegPath, jobBudget: this.jobBudget })
     this.jobsById = new Map()
@@ -26,6 +41,14 @@ export class HlsCache {
     this.activeJobs = 0
     this.waiters = []
     this.loadExistingPackages()
+  }
+
+  recordMetric(metric) {
+    try {
+      this.onMetric(metric)
+    } catch {
+      // Diagnostics are best-effort and must never interrupt playback.
+    }
   }
 
   loadExistingPackages() {
@@ -61,13 +84,17 @@ export class HlsCache {
   }
 
   async withJobSlot(operation) {
+    let queuedAt = null
     if (this.activeJobs >= this.maxJobs) {
+      if (this.waiters.length >= this.maxQueuedJobs) throw capacityError()
+      queuedAt = Date.now()
       await new Promise((resolve) => this.waiters.push(resolve))
     } else {
       this.activeJobs += 1
     }
+    const queueWaitMs = queuedAt === null ? 0 : Math.max(0, Date.now() - queuedAt)
     try {
-      return await operation()
+      return await operation(queueWaitMs)
     } finally {
       const next = this.waiters.shift()
       if (next) next()
@@ -92,11 +119,16 @@ export class HlsCache {
       fs.existsSync(path.join(cached.directory, PLAYLIST))
     ) {
       this.touch(cached)
+      this.recordMetric({ stage: 'hls_cache', state: 'hit' })
       return cached
     }
 
     const pending = this.pendingByVideoKey.get(videoKey)
-    if (pending) return pending.ready
+    if (pending) {
+      this.recordMetric({ stage: 'hls_cache', state: 'preparing' })
+      return pending.ready
+    }
+    this.recordMetric({ stage: 'hls_cache', state: 'miss' })
 
     let resolveReady
     let rejectReady
@@ -120,8 +152,19 @@ export class HlsCache {
 
     this.pendingByVideoKey.set(videoKey, packageState)
     packageState.complete = Promise.resolve()
-      .then(() => this.withJobSlot(() => this.createPackage(video, stat, videoKey, packageState)))
+      .then(() =>
+        this.withJobSlot((queueWaitMs) =>
+          this.createPackage(video, stat, videoKey, packageState, queueWaitMs),
+        ),
+      )
       .catch((error) => {
+        if (error?.code === 'HLS_CAPACITY') {
+          this.recordMetric({
+            stage: 'hls_prepare',
+            state: 'capacity',
+            queueDepth: this.waiters.length,
+          })
+        }
         packageState.rejectReady(error)
       })
       .finally(() => {
@@ -132,7 +175,7 @@ export class HlsCache {
     return packageState.ready
   }
 
-  async createPackage(video, sourceStat, videoKey, packageState) {
+  async createPackage(video, sourceStat, videoKey, packageState, queueWaitMs) {
     await this.ensureCapacity(this.jobBudget)
     const id = crypto.randomBytes(24).toString('hex')
     const directory = path.join(this.root, id)
@@ -151,9 +194,15 @@ export class HlsCache {
     }
 
     try {
-      await this.packager.run(video.filePath, directory, () => {
+      await this.packager.run(video.filePath, directory, ({ firstSegmentMs }) => {
         this.jobsById.set(id, job)
         packageState.resolveReady(job)
+        this.recordMetric({
+          stage: 'hls_prepare',
+          state: 'first_segment',
+          queueWaitMs: Math.max(0, Math.round(queueWaitMs)),
+          firstSegmentMs: Math.max(0, Math.round(firstSegmentMs)),
+        })
       })
       const playlistPath = path.join(directory, PLAYLIST)
       if (!fs.statSync(playlistPath).isFile()) throw new Error('FFmpeg did not produce a playlist.')
@@ -184,7 +233,7 @@ export class HlsCache {
       const candidate = [...this.jobsById.values()]
         .filter((job) => !this.activeDirectories.has(job.directory))
         .sort((first, second) => first.metadata.lastAccessedAt - second.metadata.lastAccessedAt)[0]
-      if (!candidate) throw new Error('HLS cache capacity is currently unavailable.')
+      if (!candidate) throw capacityError()
 
       const size = directorySize(candidate.directory)
       fs.rmSync(candidate.directory, { recursive: true, force: true })

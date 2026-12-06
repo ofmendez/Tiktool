@@ -6,6 +6,7 @@ import { FullscreenButton } from './FullscreenButton'
 
 export function ControlsOverlay({
   status,
+  isPaused,
   currentTime,
   duration,
   volume,
@@ -21,7 +22,7 @@ export function ControlsOverlay({
     <>
       <div
         data-player-control=""
-        className={`absolute bottom-0 left-0 right-0 z-10 bg-gradient-to-t from-black/80 to-transparent p-4 transition-opacity duration-300 ${
+        className={`absolute bottom-0 left-0 right-0 z-20 bg-gradient-to-t from-black/80 to-transparent p-4 transition-opacity duration-300 ${
           showControls ? 'opacity-100' : 'opacity-0'
         }`}
       >
@@ -29,7 +30,7 @@ export function ControlsOverlay({
 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <PlayPauseButton status={status} onToggle={onTogglePlay} />
+            <PlayPauseButton status={status} isPaused={isPaused} onToggle={onTogglePlay} />
             <VolumeControl
               volume={volume}
               isMuted={isMuted}

@@ -5,13 +5,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { ShareRepository } from '../../repository.js'
+import { decryptShareToken } from '../../share-tokens.js'
 import { createShareWebHandler, createWebHandler } from '../../web-handler.js'
 import {
   cookieFrom,
+  createFixture,
   OWNER_PASSWORD,
   ownerLogin,
   PUBLIC_ORIGIN,
   PUBLIC_SHARE_ORIGIN,
+  removeFixture,
+  startApplication,
   withApplication,
 } from '../support/application.js'
 
@@ -186,6 +190,19 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
     const persistedShare = repository.findByTokenDigest(digest)
     assert.ok(persistedShare)
     assert.equal(persistedShare.tokenDigest, undefined)
+    assert.equal(persistedShare.hasEncryptedToken, 1)
+    assert.match(persistedShare.label, /^Link 01 · /)
+    const encryptedToken = repository.database
+      .prepare(
+        `SELECT token_ciphertext AS ciphertext, token_nonce AS nonce,
+                token_auth_tag AS authTag, token_key_version AS keyVersion
+         FROM shares WHERE id = ?`,
+      )
+      .get(persistedShare.id)
+    assert.equal(
+      decryptShareToken(encryptedToken, runtime.config.shareTokenEncryptionKey),
+      rawToken,
+    )
 
     const ownerShareList = await fetch(`${baseUrl}/api/shares`, {
       headers: { Cookie: ownerCookie },
@@ -306,6 +323,31 @@ test('owner API, opaque shares, anonymous HLS, event history, and revocation', a
       false,
     )
   })
+})
+
+test('copy-enabled share creation fails closed without an encryption key', async () => {
+  const fixture = createFixture()
+  fixture.env.SHARE_TOKEN_ENCRYPTION_KEY = ''
+  let runtime
+  try {
+    runtime = await startApplication(fixture)
+    const ownerCookie = await ownerLogin(runtime.baseUrl)
+    const video = runtime.videoLibrary.list()[0]
+    const response = await fetch(`${runtime.baseUrl}/api/shares`, {
+      method: 'POST',
+      headers: {
+        Cookie: ownerCookie,
+        Origin: PUBLIC_ORIGIN,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ videoId: video.id }),
+    })
+    assert.equal(response.status, 503)
+    assert.equal(runtime.repository.listShares().length, 0)
+  } finally {
+    if (runtime) await runtime.close()
+    removeFixture(fixture)
+  }
 })
 
 test('library and share listeners preserve new and legacy share playback flows', async () => {

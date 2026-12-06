@@ -20,6 +20,7 @@ export function createApplication({ config, repository, videoLibrary, hlsCache }
     videoLibrary,
     hlsCache,
     playbackSessions,
+    readJson,
     sendJson,
   })
   const ownerRoutes = [

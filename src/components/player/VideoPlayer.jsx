@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVideoPlayer } from './useVideoPlayer'
 import { useCustomControls } from './useCustomControls'
 import { ControlsOverlay } from './controls/ControlsOverlay'
 import { LoadingSpinner } from './LoadingSpinner'
 import { ErrorOverlay } from './ErrorOverlay'
 import { loadHls } from './hlsLoader'
+import { classifyPlaybackError } from './playbackErrors'
+import { markPublicPlaybackMilestone } from './publicPlaybackMilestones'
 
 export function VideoPlayer({
   src,
@@ -16,6 +18,7 @@ export function VideoPlayer({
   autoPlay = false,
   playbackStartTime,
   children,
+  onReopenShare,
 }) {
   const useCustomFromConfig = useCustomControls()
   const useCustom = useCustomFromConfig
@@ -24,12 +27,27 @@ export function VideoPlayer({
   const [autoplayBlocked, setAutoplayBlocked] = useState(false)
   const autoplayAttemptedForRef = useRef(null)
   const measuredMilestonesRef = useRef(new Set())
+  const measuredPublicMilestonesRef = useRef(new Set())
   const isFallbackActive = fallbackForSource === src && fallbackSrc && fallbackSrc !== src
   const activeSrc = isFallbackActive ? fallbackSrc : src
+  const measurePublicStartup = useCallback(
+    (milestone) => {
+      if (
+        !activeSrc?.startsWith('/api/public/playback/') ||
+        measuredPublicMilestonesRef.current.has(milestone)
+      ) {
+        return
+      }
+      measuredPublicMilestonesRef.current.add(milestone)
+      markPublicPlaybackMilestone(milestone)
+    },
+    [activeSrc],
+  )
   const {
     videoRef,
     containerRef,
     status,
+    errorKind,
     currentTime,
     duration,
     volume,
@@ -47,6 +65,8 @@ export function VideoPlayer({
     handleMouseLeave,
     handleRetry,
     setPlaybackError,
+    startLoading,
+    clearLoadingTimeout,
   } = useVideoPlayer({ src: activeSrc, videoId })
 
   useEffect(() => {
@@ -73,19 +93,23 @@ export function VideoPlayer({
       .then((Hls) => {
         if (cancelled) return
         if (!Hls.isSupported()) {
-          setPlaybackError()
+          setPlaybackError('unsupported')
           return
         }
 
         hls = new Hls({ enableWorker: true })
+        hls.on(Hls.Events.MANIFEST_PARSED, () => measurePublicStartup('manifest'))
+        hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+          if (Number.isFinite(data?.frag?.sn)) measurePublicStartup('first-segment')
+        })
         hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (data.fatal) setPlaybackError()
+          if (data.fatal) setPlaybackError(classifyPlaybackError(data, Hls.isSupported()))
         })
         hls.loadSource(activeSrc)
         hls.attachMedia(video)
       })
       .catch(() => {
-        if (!cancelled) setPlaybackError()
+        if (!cancelled) setPlaybackError('network')
       })
 
     return () => {
@@ -94,9 +118,10 @@ export function VideoPlayer({
       video.removeAttribute('src')
       video.load()
     }
-  }, [activeSrc, retrySequence, setPlaybackError, videoRef])
+  }, [activeSrc, measurePublicStartup, retrySequence, setPlaybackError, videoRef])
 
   function retryPlayback() {
+    startLoading(true)
     if (/\.m3u8(?:$|[?#])/i.test(activeSrc || '')) {
       setRetrySequence((sequence) => sequence + 1)
     } else {
@@ -119,6 +144,8 @@ export function VideoPlayer({
   }
 
   function handleCanPlay() {
+    clearLoadingTimeout()
+    measurePublicStartup('canplay')
     measureStartup('canplay')
     if (!autoPlay || autoplayAttemptedForRef.current === activeSrc) return
 
@@ -147,7 +174,17 @@ export function VideoPlayer({
   }
 
   function handleVideoPlaying() {
+    measurePublicStartup('playing')
     measureStartup('playing')
+  }
+
+  function handleLoadedMetadataAndMeasure() {
+    measurePublicStartup('manifest')
+    handleLoadedMetadata()
+  }
+
+  function handleLoadedData() {
+    measurePublicStartup('first-segment')
   }
 
   return (
@@ -166,7 +203,8 @@ export function VideoPlayer({
         controls={!useCustom}
         controlsList="nodownload noremoteplayback"
         onCanPlay={handleCanPlay}
-        onLoadedMetadata={handleLoadedMetadata}
+        onLoadedMetadata={handleLoadedMetadataAndMeasure}
+        onLoadedData={handleLoadedData}
         onTimeUpdate={handleVideoTimeUpdate}
         onPlay={handleVideoPlay}
         onPlaying={handleVideoPlaying}
@@ -175,7 +213,14 @@ export function VideoPlayer({
 
       {status === 'loading' && <LoadingSpinner />}
 
-      {status === 'error' && <ErrorOverlay isSupported={isSupported} onRetry={retryPlayback} />}
+      {status === 'error' && (
+        <ErrorOverlay
+          errorKind={errorKind}
+          isSupported={isSupported}
+          onRetry={retryPlayback}
+          onReopenShare={onReopenShare}
+        />
+      )}
 
       {autoplayBlocked && status !== 'playing' && status !== 'error' && (
         <div className="absolute inset-x-0 top-4 z-20 flex justify-center px-4" aria-live="polite">
@@ -192,6 +237,7 @@ export function VideoPlayer({
       {useCustom && (
         <ControlsOverlay
           status={status}
+          isPaused={videoRef.current?.paused ?? status !== 'playing'}
           currentTime={currentTime}
           duration={duration}
           volume={volume}

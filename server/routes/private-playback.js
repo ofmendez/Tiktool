@@ -29,9 +29,10 @@ export function createPrivatePlaybackRoutes({ videoLibrary, hlsCache }) {
       }
       try {
         await sendManifest(response, hlsCache, video, 'private')
-      } catch {
-        if (!response.headersSent) sendPlaybackFailure(response)
-        else response.destroy()
+      } catch (error) {
+        if (!response.headersSent) {
+          sendPlaybackFailure(response, error?.code === 'HLS_CAPACITY' ? 'capacity' : undefined)
+        } else response.destroy()
       }
       return true
     }

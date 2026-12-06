@@ -1,7 +1,10 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { usePlaybackState } from './PlaybackContext'
+import { classifyPlaybackError, PLAYBACK_LOADING_TIMEOUT_MS } from './playbackErrors'
+import { createPlaybackLoadingGuard } from './playbackLoading'
+import { handlePlayerKeyboardShortcut } from './playerKeyboard'
 
-export function useVideoPlayer({ src, videoId }) {
+export function useVideoPlayer({ src, videoId, loadingTimeoutMs = PLAYBACK_LOADING_TIMEOUT_MS }) {
   const videoRef = useRef(null)
   const containerRef = useRef(null)
   const [status, setStatus] = useState('idle')
@@ -9,8 +12,45 @@ export function useVideoPlayer({ src, videoId }) {
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(1)
   const [showControls, setShowControls] = useState(true)
+  const [errorKind, setErrorKind] = useState(null)
   const controlsTimeoutRef = useRef(null)
+  const loadingGuardRef = useRef(null)
   const { loadProgress, saveProgress } = usePlaybackState(videoId)
+
+  if (!loadingGuardRef.current) {
+    loadingGuardRef.current = createPlaybackLoadingGuard({
+      timeoutMs: loadingTimeoutMs,
+      onTimeout: () => {
+        setErrorKind('timeout')
+        setStatus('error')
+      },
+    })
+  }
+
+  const clearLoadingTimeout = useCallback(() => {
+    loadingGuardRef.current?.clear()
+  }, [])
+
+  const startLoading = useCallback((retry = false) => {
+    if (retry) {
+      setErrorKind(null)
+    }
+    loadingGuardRef.current?.start(retry)
+    if (loadingGuardRef.current?.isFailed()) return
+    setStatus('loading')
+  }, [])
+
+  const setPlaybackError = useCallback((kind = 'media') => {
+    loadingGuardRef.current?.fail()
+    setErrorKind(kind)
+    setStatus('error')
+  }, [])
+
+  useEffect(() => {
+    if (!src) return undefined
+    startLoading(true)
+    return clearLoadingTimeout
+  }, [src, startLoading, clearLoadingTimeout])
 
   const handleLoadedMetadata = useCallback(() => {
     const video = videoRef.current
@@ -42,9 +82,18 @@ export function useVideoPlayer({ src, videoId }) {
     const video = videoRef.current
     if (!video) return
 
-    const handleWaiting = () => setStatus('loading')
-    const handleLoadStart = () => setStatus('loading')
-    const handlePlaying = () => setStatus('playing')
+    const handleWaiting = () => startLoading()
+    const handleLoadStart = () => startLoading()
+    const handleCanPlay = () => {
+      loadingGuardRef.current?.ready()
+      setErrorKind(null)
+      if (video.paused) setStatus('paused')
+    }
+    const handlePlaying = () => {
+      loadingGuardRef.current?.ready()
+      setErrorKind(null)
+      setStatus('playing')
+    }
 
     const handleTimeUpdate = () => {
       setCurrentTime(video.currentTime)
@@ -63,12 +112,13 @@ export function useVideoPlayer({ src, videoId }) {
       setCurrentTime(video.currentTime)
     }
 
-    const handleError = () => setStatus('error')
+    const handleError = () => setPlaybackError(classifyPlaybackError({ mediaError: video.error }))
     const handleMetadata = () => setDuration(video.duration)
     const handlePlayEvent = () => (video.volume = volume)
 
     video.addEventListener('loadstart', handleLoadStart)
     video.addEventListener('waiting', handleWaiting)
+    video.addEventListener('canplay', handleCanPlay)
     video.addEventListener('playing', handlePlaying)
     video.addEventListener('timeupdate', handleTimeUpdate)
     video.addEventListener('pause', handlePause)
@@ -81,6 +131,7 @@ export function useVideoPlayer({ src, videoId }) {
     return () => {
       video.removeEventListener('loadstart', handleLoadStart)
       video.removeEventListener('waiting', handleWaiting)
+      video.removeEventListener('canplay', handleCanPlay)
       video.removeEventListener('playing', handlePlaying)
       video.removeEventListener('timeupdate', handleTimeUpdate)
       video.removeEventListener('pause', handlePause)
@@ -90,58 +141,26 @@ export function useVideoPlayer({ src, videoId }) {
       video.removeEventListener('durationchange', handleMetadata)
       video.removeEventListener('play', handlePlayEvent)
     }
-  }, [volume, saveProgress])
+  }, [volume, saveProgress, startLoading, clearLoadingTimeout, setPlaybackError])
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.target.tagName === 'INPUT') return
-      e.preventDefault()
-      const video = videoRef.current
-      if (!video) return
-
-      switch (e.key) {
-        case ' ':
-          if (video.paused) video.play()
-          else video.pause()
-          break
-        case 'ArrowLeft':
-          video.currentTime = Math.max(0, video.currentTime - 5)
-          break
-        case 'ArrowRight':
-          video.currentTime = Math.min(video.duration, video.currentTime + 5)
-          break
-        case 'ArrowUp':
-          video.volume = Math.min(1, video.volume + 0.1)
-          break
-        case 'ArrowDown':
-          video.volume = Math.max(0, video.volume - 0.1)
-          break
-        case 'f':
-        case 'F':
-          if (containerRef.current) {
-            if (document.fullscreenElement) {
-              document.exitFullscreen()
-            } else {
-              containerRef.current.requestFullscreen()
-            }
-          }
-          break
-        case 'm':
-        case 'M':
-          video.muted = !video.muted
-          break
-      }
+      handlePlayerKeyboardShortcut(e, {
+        video: videoRef.current,
+        container: containerRef.current,
+        onError: () => setPlaybackError('media'),
+      })
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [setPlaybackError])
 
   const togglePlay = () => {
     const video = videoRef.current
     if (!video) return
     if (video.paused) {
-      video.play()
+      video.play().catch(() => setPlaybackError('media'))
     } else {
       video.pause()
     }
@@ -207,18 +226,19 @@ export function useVideoPlayer({ src, videoId }) {
     (/\.(m3u8|mp4|webm)(?:$|[?#])/i.test(src) ||
       /\/api\/private\/playback\/stream\/[a-f0-9]{64}$/.test(src)),
   )
-  const setPlaybackError = useCallback(() => setStatus('error'), [])
-
   return {
     videoRef,
     containerRef,
     status,
+    errorKind,
     currentTime,
     duration,
     volume,
     showControls,
     isSupported,
     setPlaybackError,
+    startLoading,
+    clearLoadingTimeout,
     handleLoadedMetadata,
     handleVideoTimeUpdate,
     handlePlay,

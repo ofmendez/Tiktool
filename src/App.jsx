@@ -22,11 +22,22 @@ const ShareManagerPage = lazy(() =>
 const PublicWatchPage = lazy(() =>
   import('@/pages/PublicWatchPage').then((m) => ({ default: m.PublicWatchPage })),
 )
+const PrivacyPolicyPage = lazy(() =>
+  import('@/pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })),
+)
 
 export default function App() {
   return (
     <Routes>
       <Route path={ROUTES.login} element={<Login />} />
+      <Route
+        path={ROUTES.privacy}
+        element={
+          <Suspense fallback={<LoadingView />}>
+            <PrivacyPolicyPage />
+          </Suspense>
+        }
+      />
       <Route
         path={ROUTES.watch}
         element={
@@ -114,6 +125,7 @@ function AppShell() {
                     element={<VideoPlayerPage libraryIndex={libraryIndex} />}
                   />
                   <Route path={ROUTES.shares} element={<ShareManagerPage videos={videos} />} />
+                  <Route path={ROUTES.shareVideo} element={<ShareManagerPage />} />
                 </Routes>
               </Suspense>
             </LibraryNavigationProvider>

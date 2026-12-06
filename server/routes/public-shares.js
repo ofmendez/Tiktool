@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { isAllowedMutationOrigin } from '../security.js'
 import { sendManifest, sendMediaFile, sendPlaybackFailure } from '../playback-responses.js'
+import { hashDeviceIdentifier } from '../device-analytics.js'
 
 function getPlaybackContext(request, repository, playbackSessions) {
   const session = playbackSessions.get(request)
@@ -27,6 +28,7 @@ export function createPublicShareRoutes({
   videoLibrary,
   hlsCache,
   playbackSessions,
+  readJson,
   sendJson,
 }) {
   return async function handlePublicShareRoute(request, response, requestUrl) {
@@ -73,7 +75,15 @@ export function createPublicShareRoutes({
         sendPlaybackFailure(response, 'offline')
         return true
       }
-      sendJson(response, 200, { available: true })
+      if (config.hlsPublicWarmupEnabled) {
+        Promise.resolve()
+          .then(() => hlsCache.ensure(video))
+          .catch(() => {})
+      }
+      sendJson(response, 200, {
+        available: true,
+        deviceAnalyticsEnabled: config.deviceAnalyticsEnabled,
+      })
       return true
     }
 
@@ -82,7 +92,22 @@ export function createPublicShareRoutes({
         sendJson(response, 403, { error: 'Request origin is not allowed.' })
         return true
       }
-      repository.recordEvent(context.share.id, 'playback_started', new Date().toISOString())
+      let body = {}
+      try {
+        body = await readJson(request)
+      } catch {
+        // Analytics are best effort; playback-start counts must still be recorded.
+      }
+      const now = Date.now()
+      const deviceAnalytics = body.deviceAnalyticsOptOut
+        ? null
+        : hashDeviceIdentifier(body.deviceId, config, now)
+      repository.recordEvent(
+        context.share.id,
+        'playback_started',
+        new Date(now).toISOString(),
+        deviceAnalytics,
+      )
       sendJson(response, 200, { recorded: true })
       return true
     }
@@ -95,9 +120,10 @@ export function createPublicShareRoutes({
       }
       try {
         await sendManifest(response, hlsCache, video, 'public')
-      } catch {
-        if (!response.headersSent) sendPlaybackFailure(response)
-        else response.destroy()
+      } catch (error) {
+        if (!response.headersSent) {
+          sendPlaybackFailure(response, error?.code === 'HLS_CAPACITY' ? 'capacity' : undefined)
+        } else response.destroy()
       }
       return true
     }

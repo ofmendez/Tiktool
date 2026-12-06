@@ -145,8 +145,13 @@ export async function sendManifest(response, hlsCache, video, visibility) {
 }
 
 export function sendPlaybackFailure(response, state = 'playback_error') {
-  sendJson(response, 503, {
-    error: 'Playback is temporarily unavailable. Try again later.',
-    state,
-  })
+  sendJson(
+    response,
+    503,
+    {
+      error: 'Playback is temporarily unavailable. Try again later.',
+      state,
+    },
+    state === 'capacity' ? { 'Retry-After': '2' } : {},
+  )
 }

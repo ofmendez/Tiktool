@@ -246,6 +246,14 @@ test('share-only listener serves only the public player, its assets, and public 
       assert.doesNotMatch(playerHtml, /Owner library and login/)
       assert.equal(player.headers.get('x-robots-tag'), 'noindex, nofollow')
 
+      const privacy = await handle(
+        new Request('https://share.example.test/privacy', {
+          headers: { Accept: 'text/html' },
+        }),
+      )
+      assert.equal(privacy.status, 200)
+      assert.match(await privacy.text(), /Public player/)
+
       for (const assetPath of ['/assets/player.js', '/assets/shared.js', '/assets/hls.js']) {
         const asset = await handle(new Request(`https://share.example.test${assetPath}`))
         assert.equal(asset.status, 200, assetPath)

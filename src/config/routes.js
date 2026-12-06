@@ -6,7 +6,9 @@ export const ROUTES = {
   library: '/library',
   video: '/video/:videoId',
   login: '/login',
+  privacy: '/privacy',
   shares: '/shares',
+  shareVideo: '/shares/:videoId',
   watch: '/watch',
 }
 

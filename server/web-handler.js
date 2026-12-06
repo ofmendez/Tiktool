@@ -278,7 +278,7 @@ export function createShareWebHandler({ distDirectory, apiTarget = 'http://127.0
       return jsonResponse(404, 'Not found.')
     }
 
-    if (requestUrl.pathname === '/watch') {
+    if (requestUrl.pathname === '/watch' || requestUrl.pathname === '/privacy') {
       try {
         const file = await fs.readFile(path.join(staticRoot, 'share.html'))
         return new Response(request.method === 'HEAD' ? null : file, {

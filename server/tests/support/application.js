@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
+import crypto from 'node:crypto'
 import { createServer } from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -72,9 +73,11 @@ if (isSlowPackage) {
       APP_DATA_DIR: dataDirectory,
       HLS_CACHE_DIR: cacheDirectory,
       FFMPEG_PATH: fakeFfmpegPath,
+      SHARE_TOKEN_ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64url'),
       API_PORT: '3001',
       HLS_CACHE_MAX_BYTES: String(8 * 1024 * 1024),
       HLS_MAX_JOBS: '2',
+      HLS_MAX_QUEUED_JOBS: '4',
     },
   }
 }
@@ -91,11 +94,14 @@ export async function startApplication(fixture) {
   const config = loadConfig(fixture.env)
   const repository = new ShareRepository(config.databasePath)
   const videoLibrary = new VideoLibrary(config.videoRoot)
+  const playbackMetrics = []
   const hlsCache = new HlsCache({
     directory: config.hlsCacheDirectory,
     ffmpegPath: config.ffmpegPath,
     maxBytes: config.hlsMaxBytes,
     maxJobs: config.hlsMaxJobs,
+    maxQueuedJobs: config.hlsMaxQueuedJobs,
+    onMetric: (metric) => playbackMetrics.push(metric),
   })
   const server = createServer(createApplication({ config, repository, videoLibrary, hlsCache }))
   await new Promise((resolve, reject) => {
@@ -109,6 +115,7 @@ export async function startApplication(fixture) {
     repository,
     videoLibrary,
     hlsCache,
+    playbackMetrics,
     videoPath,
     baseUrl: `http://127.0.0.1:${address.port}`,
     async close() {

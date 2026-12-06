@@ -47,6 +47,40 @@ test('server configuration fails closed and keeps private paths outside served r
     )
     assert.equal(loadConfig(fixture.env).publicOrigin, PUBLIC_ORIGIN)
     assert.equal(loadConfig(fixture.env).publicShareOrigin, PUBLIC_SHARE_ORIGIN)
+    const defaultConfig = loadConfig({ ...fixture.env, SHARE_TOKEN_ENCRYPTION_KEY: '' })
+    assert.equal(defaultConfig.shareTokenEncryptionKey, null)
+    assert.equal(defaultConfig.deviceAnalyticsEnabled, false)
+
+    const tokenKey = crypto.randomBytes(32).toString('base64url')
+    const analyticsKey = crypto.randomBytes(32).toString('base64url')
+    const enabledConfig = loadConfig({
+      ...fixture.env,
+      SHARE_TOKEN_ENCRYPTION_KEY: tokenKey,
+      DEVICE_ANALYTICS_HMAC_KEY: analyticsKey,
+      DEVICE_ANALYTICS_ENABLED: 'true',
+      DEVICE_ANALYTICS_KEY_VERSION: 'v2',
+    })
+    assert.equal(enabledConfig.shareTokenEncryptionKey.length, 32)
+    assert.equal(enabledConfig.deviceAnalyticsHmacKey.length, 32)
+    assert.equal(enabledConfig.deviceAnalyticsEnabled, true)
+    assert.equal(enabledConfig.deviceAnalyticsKeyVersion, 'v2')
+    assert.equal(
+      loadConfig({ ...fixture.env, SHARE_TOKEN_ENCRYPTION_KEY: 'invalid' }).shareTokenEncryptionKey,
+      null,
+    )
+    assert.throws(
+      () =>
+        loadConfig({
+          ...fixture.env,
+          DEVICE_ANALYTICS_ENABLED: 'true',
+          DEVICE_ANALYTICS_HMAC_KEY: 'invalid',
+        }),
+      /valid DEVICE_ANALYTICS_HMAC_KEY/,
+    )
+    assert.throws(
+      () => loadConfig({ ...fixture.env, DEVICE_ANALYTICS_ENABLED: 'yes' }),
+      /DEVICE_ANALYTICS_ENABLED/,
+    )
   } finally {
     removeFixture(fixture)
   }
